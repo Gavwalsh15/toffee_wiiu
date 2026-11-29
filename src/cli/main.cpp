@@ -61,7 +61,7 @@ Usage: toffee-cli <command> [options]
 
 Commands:
   ports      List serial ports and mark the likely bridge
-  sources    List the displays and windows that can be streamed
+  sources    List displays, windows and playback devices
   stream     Stream a display or window to the GamePad until stopped (Ctrl+C)
   input      Print the GamePad's input as it arrives
   dsu        Serve GamePad input over DSU without streaming
@@ -141,6 +141,16 @@ int listSources(bool json)
                       << Qt::endl;
         }
     }
+    for (const auto& item : AudioCapture::devices())
+    {
+        const auto device = item.toMap();
+        if (json)
+            array.append(QJsonObject{{"kind", "audioDevice"}, {"id", device.value("id").toString()},
+                                     {"label", device.value("name").toString()}});
+        else
+            out() << "audio   " << device.value("name").toString() << "  ["
+                  << device.value("id").toString() << "]" << Qt::endl;
+    }
     if (json)
         out() << QJsonDocument(array).toJson(QJsonDocument::Compact) << Qt::endl;
     return Ok;
@@ -209,6 +219,7 @@ int runSession(QGuiApplication& app, const QStringList& arguments, const QString
         parser.addOption({"window", "Window to stream: part of its title", "title"});
         parser.addOption({"no-audio", "Do not send PC audio"});
         parser.addOption({"audio-gain", "Audio volume boost, 0.5 to 4 (default 2)", "gain", "2"});
+        parser.addOption({"audio-device", "Playback device name or endpoint ID (default follows Windows)", "device"});
         parser.addOption({"touch-mouse", "Let the GamePad's touch screen move the mouse"});
         parser.addOption(
             {"virtual-pad", "Present the GamePad to Windows as an Xbox 360 controller"});
@@ -253,6 +264,30 @@ int runSession(QGuiApplication& app, const QStringList& arguments, const QString
             display = "0";
         stream.setAudioEnabled(!parser.isSet("no-audio"));
         stream.setAudioGain(parser.value("audio-gain").toDouble());
+        const QString wantedAudio = parser.value("audio-device");
+        if (!wantedAudio.isEmpty())
+        {
+            bool found = false;
+            for (const auto& item : AudioCapture::devices())
+            {
+                const auto device = item.toMap();
+                const QString id = device.value("id").toString();
+                const QString name = device.value("name").toString();
+                if (id.compare(wantedAudio, Qt::CaseInsensitive) == 0 ||
+                    name.contains(wantedAudio, Qt::CaseInsensitive))
+                {
+                    stream.setAudioDeviceId(id);
+                    found = true;
+                    break;
+                }
+            }
+            if (!found)
+            {
+                err() << "No playback device matches \"" << wantedAudio
+                      << "\". See: toffee-cli sources" << Qt::endl;
+                return NoSource;
+            }
+        }
         stream.input()->setTouchAsMouse(parser.isSet("touch-mouse"));
         stream.input()->setXboxLayout(parser.isSet("xbox-layout"));
         stream.input()->setVirtualPad(parser.isSet("virtual-pad"));

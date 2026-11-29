@@ -104,8 +104,21 @@ void StreamController::startAudio()
     if (!audioEnabled_)
         return;
     audio_.setGain(audioGain_);
+    audio_.setDeviceId(audioDeviceId_);
     adpcm_[0] = adpcm_[1] = {};
     audio_.start();
+}
+void StreamController::setAudioDeviceId(const QString& id)
+{
+    if (id == audioDeviceId_)
+        return;
+    const bool restart = audio_.running();
+    if (restart)
+        audio_.stop();
+    audioDeviceId_ = id;
+    if (restart)
+        startAudio();
+    emit changed();
 }
 void StreamController::setAudioGain(double value)
 {

@@ -52,6 +52,8 @@ class StreamController : public QObject {
     Q_PROPERTY(bool paused READ paused WRITE setPaused NOTIFY changed)
     Q_PROPERTY(bool audioEnabled READ audioEnabled WRITE setAudioEnabled NOTIFY changed)
     Q_PROPERTY(double audioGain READ audioGain WRITE setAudioGain NOTIFY changed)
+    Q_PROPERTY(QVariantList audioDevices READ audioDevices CONSTANT)
+    Q_PROPERTY(QString audioDeviceId READ audioDeviceId WRITE setAudioDeviceId NOTIFY changed)
     Q_PROPERTY(InputController* input READ input CONSTANT)
     Q_PROPERTY(int sceneMode READ sceneMode WRITE setSceneMode NOTIFY previewChanged)
     Q_PROPERTY(QVariantList captureTargets READ captureTargets NOTIFY captureChanged)
@@ -117,6 +119,9 @@ class StreamController : public QObject {
     void setAudioEnabled(bool value);
     double audioGain() const { return audioGain_; }
     void setAudioGain(double value);
+    QVariantList audioDevices() const { return AudioCapture::devices(); }
+    QString audioDeviceId() const { return audioDeviceId_; }
+    void setAudioDeviceId(const QString& id);
     Q_INVOKABLE void connectDevice(const QString& port);
     Q_INVOKABLE void disconnectDevice();
     Q_INVOKABLE void startStream();
@@ -175,6 +180,7 @@ class StreamController : public QObject {
     AudioCapture audio_;
     bool audioEnabled_ = true;
     double audioGain_ = 2.0;
+    QString audioDeviceId_;
     quint32 audioSequence_ = 0;
     adpcm_channel_t adpcm_[2]{};
     stream::PictureSizeControl pictureSize_;

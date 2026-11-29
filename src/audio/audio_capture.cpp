@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <QVariantMap>
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -11,6 +12,8 @@
 #include <audioclient.h>
 #include <mmdeviceapi.h>
 #include <mmsystem.h>
+#include <functiondiscoverykeys_devpkey.h>
+#include <propvarutil.h>
 #ifndef AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM
 #define AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM 0x80000000
 #endif
@@ -22,6 +25,8 @@ namespace {
 constexpr REFERENCE_TIME BufferDuration = 1000000;
 constexpr auto PollInterval = std::chrono::milliseconds(2);
 constexpr auto RetryInterval = std::chrono::milliseconds(1000);
+constexpr PROPERTYKEY FriendlyNameKey = {{0xa45c254e, 0xdf1c, 0x4efd,
+                                          {0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0}}, 14};
 
 inline int16_t boost(int16_t sample, float gain)
 {
@@ -36,6 +41,45 @@ inline int16_t boost(int16_t sample, float gain)
 
 AudioCapture::AudioCapture(QObject* parent) : QObject(parent) {}
 AudioCapture::~AudioCapture() { stop(); }
+
+QVariantList AudioCapture::devices()
+{
+    const bool comReady = SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
+    Com<IMMDeviceEnumerator> enumerator;
+    Com<IMMDeviceCollection> collection;
+    QVariantList result;
+    HRESULT hr = CoCreateInstance(CLSID_MMDeviceEnumerator, nullptr, CLSCTX_ALL,
+                                  IID_IMMDeviceEnumerator,
+                                  reinterpret_cast<void**>(enumerator.put()));
+    if (SUCCEEDED(hr))
+        hr = enumerator->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, collection.put());
+    UINT count = 0;
+    if (SUCCEEDED(hr))
+        hr = collection->GetCount(&count);
+    for (UINT i = 0; SUCCEEDED(hr) && i < count; ++i)
+    {
+        Com<IMMDevice> device;
+        LPWSTR id = nullptr;
+        Com<IPropertyStore> properties;
+        if (FAILED(collection->Item(i, device.put())) || FAILED(device->GetId(&id)))
+            continue;
+        QString endpointId = QString::fromWCharArray(id);
+        CoTaskMemFree(id);
+        QString name = endpointId;
+        if (SUCCEEDED(device->OpenPropertyStore(STGM_READ, properties.put())))
+        {
+            PROPVARIANT value;
+            PropVariantInit(&value);
+            if (SUCCEEDED(properties->GetValue(FriendlyNameKey, &value)) && value.pwszVal)
+                name = QString::fromWCharArray(value.pwszVal);
+            PropVariantClear(&value);
+        }
+        result.append(QVariantMap{{"id", endpointId}, {"name", name}});
+    }
+    if (comReady)
+        CoUninitialize();
+    return result;
+}
 
 void AudioCapture::start()
 {
@@ -78,7 +122,20 @@ void AudioCapture::run()
                                       IID_IMMDeviceEnumerator,
                                       reinterpret_cast<void**>(enumerator.put()));
         if (SUCCEEDED(hr))
-            hr = enumerator->GetDefaultAudioEndpoint(eRender, eConsole, device.put());
+        {
+            if (deviceId_.isEmpty())
+                hr = enumerator->GetDefaultAudioEndpoint(eRender, eConsole, device.put());
+            else
+            {
+                const std::wstring id = deviceId_.toStdWString();
+                hr = enumerator->GetDevice(id.c_str(), device.put());
+                if (FAILED(hr))
+                {
+                    emit failed("Selected playback device is unavailable; using the Windows default device.");
+                    hr = enumerator->GetDefaultAudioEndpoint(eRender, eConsole, device.put());
+                }
+            }
+        }
         if (SUCCEEDED(hr))
             hr = device->Activate(IID_IAudioClient, CLSCTX_ALL, nullptr,
                                   reinterpret_cast<void**>(client.put()));

@@ -9,6 +9,7 @@ ScrollView {
     required property var preferences
     required property var monitor
     required property var emulatorInput
+    required property var stream
     clip: true; contentWidth: availableWidth
     ColumnLayout {
         width: page.availableWidth; spacing: 26
@@ -16,6 +17,22 @@ ScrollView {
             title: "GamePad output"
             FormRow { title: "Video target"; Label { text: "864 × 480"; color: "#aaaaaa" } }
             FormRow { title: "Frame rate"; Label { text: "59.94 fps"; color: "#aaaaaa" } }
+            FormRow {
+                title: "Audio source"
+                description: "Choose which Windows playback device Toffee sends to the GamePad."
+                SelectBox {
+                    id: audioSource
+                    textRole: "name"
+                    model: [{ id: "", name: "Default device (follow Windows)" }].concat(stream.audioDevices)
+                    currentIndex: {
+                        for (let i = 0; i < model.length; ++i)
+                            if (model[i].id === page.preferences.audioDeviceId) return i
+                        return 0
+                    }
+                    onActivated: page.preferences.audioDeviceId = model[currentIndex].id
+                    Layout.preferredWidth: 280
+                }
+            }
             FormRow {
                 title: "Audio"
                 description: "Plays PC sound on the GamePad. Turn off if video stutters."

@@ -225,8 +225,8 @@ QByteArray DsuServer::padData()
     // GamePad's right button is Circle, bottom is Cross, top is Triangle and left is Square.
     w.u8(quint8(has(Minus) << 0 | has(L3) << 1 | has(R3) << 2 | has(Plus) << 3 | has(Up) << 4 |
                 has(Right) << 5 | has(Down) << 6 | has(Left) << 7));
-    w.u8(quint8(has(PadX) << 0 | has(PadA) << 1 | has(PadB) << 2 | has(PadY) << 3 | has(R) << 4 |
-                has(L) << 5 | has(ZR) << 6 | has(ZL) << 7));
+    w.u8(quint8(has(ZL) << 0 | has(ZR) << 1 | has(L) << 2 | has(R) << 3 | has(PadX) << 4 |
+                has(PadA) << 5 | has(PadB) << 6 | has(PadY) << 7));
     w.u8(has(Home));
     w.u8(0); // touch pad button
     for (int stick = 0; stick < 4; ++stick)

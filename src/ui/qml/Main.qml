@@ -42,6 +42,7 @@ ApplicationWindow {
         property int monitorSize: 1
         property bool audioEnabled: true
         property real audioGain: 2.0
+        property string audioDeviceId: ""
     }
     FrontendController { id: frontend }
     DsuServer { id: emulatorInput; input: stream.input; enabled: userPreferences.dsuServer }
@@ -69,6 +70,7 @@ ApplicationWindow {
     function showCapture() { connectPage.hasSource = true }
     Binding { target: stream; property: "audioEnabled"; value: userPreferences.audioEnabled }
     Binding { target: stream; property: "audioGain"; value: userPreferences.audioGain }
+    Binding { target: stream; property: "audioDeviceId"; value: userPreferences.audioDeviceId }
     property bool portPicked: false
     function guessPort() {
         if (!portPicked && frontend.suggestedPort >= 0)
@@ -169,7 +171,7 @@ ApplicationWindow {
                 FlashPage { backend: frontend; workspace: window; flasher: firmwareFlasher; transport: stream }
                 ConnectPage { id: connectPage; backend: frontend; workspace: window; transport: stream; flasher: firmwareFlasher; preferences: userPreferences }
                 InputsPage { preferences: userPreferences; input: stream.input; transport: stream }
-                SettingsPage { preferences: userPreferences; monitor: gamepadMonitor; emulatorInput: emulatorInput }
+                SettingsPage { preferences: userPreferences; monitor: gamepadMonitor; emulatorInput: emulatorInput; stream: stream }
             }
         }
     }

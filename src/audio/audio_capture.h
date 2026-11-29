@@ -3,6 +3,7 @@
 #include <QByteArray>
 #include <QObject>
 #include <QString>
+#include <QVariantList>
 #include <algorithm>
 #include <atomic>
 #include <thread>
@@ -16,6 +17,8 @@ class AudioCapture : public QObject {
     void stop();
     bool running() const { return thread_.joinable(); }
     void setGain(double gain) { gain_ = float(std::clamp(gain, 0.25, 6.0)); }
+    void setDeviceId(const QString& id) { deviceId_ = id; }
+    static QVariantList devices();
   signals:
     void chunk(const QByteArray& pcm);
     void failed(const QString& message);
@@ -25,4 +28,5 @@ class AudioCapture : public QObject {
     std::thread thread_;
     std::atomic_bool stop_{false};
     std::atomic<float> gain_{1.0f};
+    QString deviceId_;
 };
