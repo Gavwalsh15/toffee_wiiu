@@ -33,6 +33,8 @@ class InputController : public QObject {
     bool active() const { return active_; }
     quint32 buttons() const { return buttons_; }
     QVariantList axes() const;
+    // The same scale, without the dead zone: DSU clients such as emulators apply their own.
+    QVariantList axesWithoutDeadZone() const;
     QVariantList rawAxes() const;
     QVariantList controls() const;
     QVariantList accel() const
@@ -80,6 +82,7 @@ class InputController : public QObject {
     void rumbleRequested(int strength);
 
   private:
+    QVariantList scaledAxes(double deadZone) const;
     void expire();
     void updateMouse(bool touchActive);
     bool active_ = false, haveSequence_ = false;

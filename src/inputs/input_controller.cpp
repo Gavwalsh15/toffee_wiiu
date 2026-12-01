@@ -23,14 +23,16 @@ QVariantList InputController::controls() const
         list.append(QVariantMap{{"name", QString::fromUtf8(control.name)}, {"mask", control.mask}});
     return list;
 }
-QVariantList InputController::axes() const
+QVariantList InputController::axes() const { return scaledAxes(deadZone_); }
+QVariantList InputController::axesWithoutDeadZone() const { return scaledAxes(0.0); }
+QVariantList InputController::scaledAxes(double deadZone) const
 {
     QVariantList values;
     for (auto raw : raw_)
     {
         double value = (std::clamp<int>(raw, gamepad::StickMin, gamepad::StickMax) -
                         gamepad::StickCentre) / gamepad::StickHalfRange;
-        values.append(std::abs(value) <= deadZone_ ? 0.0 : value);
+        values.append(std::abs(value) <= deadZone ? 0.0 : value);
     }
     return values;
 }
