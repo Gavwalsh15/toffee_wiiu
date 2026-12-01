@@ -206,7 +206,7 @@ ScrollView {
             title: "Sticks"
             FormRow {
                 title: "Dead zone"
-                description: "Applied to live stick readings"
+                description: "Applied to live stick readings, not to input sharing"
                 Slider {
                     Accessible.name: "Stick dead zone"
                     from: 0

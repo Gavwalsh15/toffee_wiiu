@@ -216,7 +216,7 @@ QByteArray DsuServer::padData()
 {
     const quint32 buttons = input_->buttons();
     auto has = [&](quint32 mask) { return (buttons & mask) != 0; };
-    const auto axes = input_->axes();
+    const auto axes = input_->axesWithoutDeadZone();
     Writer w;
     w.bytes = slotInfo();
     w.u8(1); // active

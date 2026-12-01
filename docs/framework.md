@@ -80,6 +80,8 @@ How the GamePad appears:
 - The server only listens on `127.0.0.1`, so clients must run on the same PC and nothing else on your network can read your input.
 - Face buttons follow their position: right is Circle, bottom is Cross, top is Triangle, left is
   Square. ZL and ZR are L2 and R2; `+` is Options and `-` is Share.
+- The sticks come without a dead zone, so set one in the client. The dead zone on the **Inputs**
+  page applies to the preview and the Xbox 360 controller.
 - The touch screen is scaled to a DualShock 4 touch pad.
 - Accelerometer values are in g and the gyro in degrees per second, in the GamePad's own axis order.
   **Not yet checked against a real DSU client:** if tilting the GamePad moves the view the wrong
