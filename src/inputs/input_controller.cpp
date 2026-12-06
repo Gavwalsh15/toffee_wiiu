@@ -183,8 +183,7 @@ QByteArray InputController::makeReport(quint32 buttons, const quint16 (&sticks)[
     report[offset::ButtonsLow] = char(buttons);
     for (int i = 0; i < 4; ++i)
         qToLittleEndian(sticks[i], report.data() + offset::Sticks + 2 * i);
-    // Resting flat: 1 g down the third axis.
-    qToLittleEndian(qint16(gamepad::AccelPerG), report.data() + offset::Accel + 4);
+    qToLittleEndian(qint16(-gamepad::AccelPerG), report.data() + offset::Accel + 4);
     return report;
 }
 bool InputController::report(quint32 sequence, const QByteArray& report)
@@ -193,9 +192,18 @@ bool InputController::report(quint32 sequence, const QByteArray& report)
         return false;
     if (haveSequence_ && (quint32(sequence - sequence_) >= 0x80000000u || sequence == sequence_))
         return false;
+    const quint32 before = buttons_;
     buttons_ = (quint32(quint8(report[offset::ButtonsHigh])) << 16) |
                (quint32(quint8(report[offset::ButtonsMid])) << 8) |
                quint8(report[offset::ButtonsLow]);
+    if (buttons_ & gamepad::Home)
+    {
+        const quint32 pressed = buttons_ & ~before;
+        if (pressed & gamepad::Plus)
+            emit brightnessStepRequested(1);
+        if (pressed & gamepad::Minus)
+            emit brightnessStepRequested(-1);
+    }
     for (int i = 0; i < 4; ++i)
         raw_[i] = qFromLittleEndian<quint16>(report.constData() + offset::Sticks + 2 * i);
     for (int i = 0; i < 3; ++i)

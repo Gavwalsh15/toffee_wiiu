@@ -18,6 +18,25 @@ ScrollView {
             FormRow { title: "Video target"; Label { text: "864 × 480"; color: "#aaaaaa" } }
             FormRow { title: "Frame rate"; Label { text: "59.94 fps"; color: "#aaaaaa" } }
             FormRow {
+                title: "Screen brightness"
+                description: "Sets the GamePad's own screen whenever the bridge is connected."
+                Slider {
+                    Accessible.name: "GamePad screen brightness"
+                    from: 1
+                    to: 5
+                    stepSize: 1
+                    snapMode: Slider.SnapAlways
+                    value: page.preferences.gamepadBrightness
+                    onMoved: page.preferences.gamepadBrightness = Math.round(value)
+                    Layout.preferredWidth: 160
+                }
+                Label {
+                    text: page.preferences.gamepadBrightness + " of 5"
+                    Layout.preferredWidth: 50
+                    color: "#b5b5b5"
+                }
+            }
+            FormRow {
                 title: "Audio source"
                 description: "Choose which Windows playback device Toffee sends to the GamePad."
                 SelectBox {

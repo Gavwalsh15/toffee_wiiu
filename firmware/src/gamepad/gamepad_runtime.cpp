@@ -1,4 +1,5 @@
 #include <errno.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
@@ -11,6 +12,7 @@
 #include "gamepad/gamepad_runtime.h"
 #include "network/udp.h"
 #include "gamepad/protocol/control_packets.h"
+#include "common/wire_limits.h"
 #include "video/video_stream.h"
 #include "gamepad/input_forwarder.h"
 #include "transport/cpu_profile.h"
@@ -21,7 +23,16 @@
 #define CONSOLE_INPUT_PORT 50022
 #define CONSOLE_MESSAGE_PORT 50010
 #define CONSOLE_SERVICE_PORT 50025
+#define BRIGHTNESS_RETRY_MS 250
+#define BRIGHTNESS_TRIES 8
 static const char* TAG = "runtime";
+static atomic_uint desired_brightness; 
+
+void runtime_set_gamepad_brightness(uint32_t level)
+{
+    if (level >= GAMEPAD_BRIGHTNESS_MIN && level <= GAMEPAD_BRIGHTNESS_MAX)
+        atomic_store_explicit(&desired_brightness, level, memory_order_release);
+}
 
 static uint16_t read_le16(const uint8_t* p) { return (uint16_t)p[0] | ((uint16_t)p[1] << 8); }
 
@@ -85,6 +96,11 @@ static void runtime_task(void* unused)
     TickType_t last_input = 0, last_control = 0, next_status = 0;
     uint32_t input_packets = 0, control_replies = 0;
     uint32_t resync_packets = 0, other_messages = 0, service_packets = 0;
+    bool brightness_pending = false;
+    uint32_t brightness_level = 0, brightness_applied = 0, brightness_failed = 0;
+    uint16_t brightness_seq = 0;
+    int brightness_tries = 0;
+    TickType_t brightness_next = 0;
 
     uint8_t buffer[1024];
     struct sockaddr_in source;
@@ -142,6 +158,35 @@ static void runtime_task(void* unused)
             send_command(command, &gamepad, 0, 1, sequence++, uvc, sizeof(uvc));
             next_query = now + pdMS_TO_TICKS(1000);
         }
+        const uint32_t wanted = atomic_load_explicit(&desired_brightness, memory_order_acquire);
+        if (!uic_done || !peer_present)
+        {
+            brightness_pending = false;
+            brightness_applied = brightness_failed = 0;
+        } else if (wanted && wanted != brightness_applied && wanted != brightness_failed &&
+                   now >= brightness_next)
+        {
+            if (!brightness_pending || brightness_level != wanted)
+            {
+                brightness_pending = true;
+                brightness_level = wanted;
+                brightness_seq = sequence++;
+                brightness_tries = 0;
+            }
+            if (brightness_tries++ >= BRIGHTNESS_TRIES)
+            {
+                brightness_failed = wanted;
+                brightness_pending = false;
+                ESP_LOGW(TAG, "GamePad did not answer the brightness command");
+            } else
+            {
+                const uint8_t command_frame[] = {0x7e, 0x01, 0x00, 0x08, 0x00, 0x40, 0x05,
+                                                 0x14, 0x00, 0x00, 0x00, 0x01, (uint8_t)wanted};
+                send_command(command, &gamepad, 0, 0, brightness_seq, command_frame,
+                             sizeof(command_frame));
+                brightness_next = now + pdMS_TO_TICKS(BRIGHTNESS_RETRY_MS);
+            }
+        }
 
         fd_set readset;
         FD_ZERO(&readset);
@@ -178,6 +223,23 @@ static void runtime_task(void* unused)
                     {
                         uic_done = true;
                         ESP_LOGI(TAG, "GamePad control received");
+                    }
+                    if (brightness_pending && query == 0 && seq == brightness_seq && size >= 12 &&
+                        buffer[8] == 0x7e && buffer[14] == 0x05 && buffer[15] == 0x14)
+                    {
+                        const uint16_t error = ((uint16_t)buffer[16] << 8) | buffer[17];
+                        brightness_pending = false;
+                        if (error == 0)
+                        {
+                            brightness_applied = brightness_level;
+                            ESP_LOGI(TAG, "GamePad brightness set to %u",
+                                     (unsigned)brightness_level);
+                        } else
+                        {
+                            brightness_failed = brightness_level;
+                            ESP_LOGW(TAG, "GamePad refused brightness %u: error 0x%04x",
+                                     (unsigned)brightness_level, (unsigned)error);
+                        }
                     }
                     if (query == 1 && size == 16)
                     {

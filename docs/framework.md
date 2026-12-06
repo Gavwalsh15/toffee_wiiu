@@ -16,6 +16,7 @@ toffee-cli input  [options]            print the GamePad's input as it arrives
 toffee-cli pair   [--port <name>]      make the bridge forget its GamePad, print the new pairing code
                                        and wait until a GamePad pairs
 toffee-cli dsu    [options]            serve the GamePad's input over DSU, no streaming
+toffee-cli profiles                    show the config file and the profiles in it
 ```
 
 `toffee-cli help` lists the commands, `toffee-cli <command> --help` a command's options, and
@@ -29,6 +30,38 @@ the first two):
 | `--port <name>` | The bridge's serial port. By default the port that looks like the ESP32-C5. |
 | `--json` | Print events as JSON lines. |
 | `--dsu`, `--dsu-port <port>` | Also serve input over DSU (below). Default port 26760. |
+| `--brightness <1-5>` | Set the GamePad screen's brightness (5 is the brightest). Default 3. |
+| `--profile <name>`, `--config <file>` | Take options from a profile in the config file (below). |
+
+### Profiles and the config file
+
+Options can live in a config file instead of the command line. `toffee-cli profiles` prints where it
+goes (`%LOCALAPPDATA%\Toffee\Toffee\config.ini`) and the profiles in it; `--config <file>` reads a
+different file. It is plain INI: each `[section]` is a profile, and each line is an option name from
+this page without its dashes. Options that take no value are `true`, `false`, `on` or `off`.
+
+```ini
+brightness = 3
+
+[cemu]
+dsu = true
+window = "Cemu"
+no-audio = true
+
+[tv]
+display = 1
+audio-gain = 3
+```
+
+```
+toffee-cli stream --profile cemu
+toffee-cli stream --profile tv --brightness 5
+```
+
+`[default]` is applied first, then the chosen profile on top of it. Anything typed on the command
+line wins over both. A profile can hold options for several commands: each command uses the ones it
+takes and skips the rest, but a misspelled option, a missing profile or a bad line stops with a
+message that names the file and line. `--profile` and `--config` themselves are command-line only.
 
 ### stream
 
@@ -81,9 +114,14 @@ How the GamePad appears:
 - Face buttons follow their position: right is Circle, bottom is Cross, top is Triangle, left is
   Square. ZL and ZR are L2 and R2; `+` is Options and `-` is Share.
 - The touch screen is scaled to a DualShock 4 touch pad.
-- Accelerometer values are in g and the gyro in degrees per second, in the GamePad's own axis order.
-  **Not yet checked against a real DSU client:** if tilting the GamePad moves the view the wrong
-  way, please report which axes.
+- Accelerometer values are in g and the gyro in degrees per second. The accelerometer follows a
+  DualShock 4, as DSU clients expect: x to the right, y out of the screen and z towards the bottom
+  edge, so a GamePad lying flat reads +1 g on y. (Elsewhere in Toffee, `toffee-cli input` and the
+  Inputs page show the GamePad's own order, where flat reads -1 on z.) The gyro is pitch, yaw and
+  roll as the GamePad reports them. If tilting it moves the view the wrong way in a client, please
+  report which axes.
+- Stick positions are sent without Toffee's local dead zone. The DSU client can apply its own dead
+  zone and calibration to the raw stick range.
 
 `toffee-cli dsu --simulate` serves a fake controller (circling left stick, face buttons pressed in
 turn) for trying a client's setup without a GamePad.

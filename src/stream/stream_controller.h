@@ -52,6 +52,7 @@ class StreamController : public QObject {
     Q_PROPERTY(bool paused READ paused WRITE setPaused NOTIFY changed)
     Q_PROPERTY(bool audioEnabled READ audioEnabled WRITE setAudioEnabled NOTIFY changed)
     Q_PROPERTY(double audioGain READ audioGain WRITE setAudioGain NOTIFY changed)
+    Q_PROPERTY(int gamepadBrightness READ gamepadBrightness WRITE setGamepadBrightness NOTIFY changed)
     Q_PROPERTY(QVariantList audioDevices READ audioDevices CONSTANT)
     Q_PROPERTY(QString audioDeviceId READ audioDeviceId WRITE setAudioDeviceId NOTIFY changed)
     Q_PROPERTY(InputController* input READ input CONSTANT)
@@ -119,6 +120,9 @@ class StreamController : public QObject {
     void setAudioEnabled(bool value);
     double audioGain() const { return audioGain_; }
     void setAudioGain(double value);
+    int gamepadBrightness() const { return gamepadBrightness_; }
+    void setGamepadBrightness(int level);
+    void stepGamepadBrightness(int step);
     QVariantList audioDevices() const { return AudioCapture::devices(); }
     QString audioDeviceId() const { return audioDeviceId_; }
     void setAudioDeviceId(const QString& id);
@@ -135,6 +139,7 @@ class StreamController : public QObject {
     void captureChanged();
     void deviceDisconnected();
     void bridgeIncompatible();
+    void gamepadBrightnessAdjusted(int level);
 
   private:
     void tick();
@@ -157,6 +162,7 @@ class StreamController : public QObject {
     void begin(quint64 epoch);
     QString encoderPath() const;
     void note(const QString& line);
+    void sendGamepadBrightness();
     bool sourceEditable() const { return !session_.active() && !session_.stopping(); }
     qint64 elapsedUs() const { return clock_.nsecsElapsed() / 1000; }
     bool linkLive() const
@@ -182,6 +188,9 @@ class StreamController : public QObject {
     double audioGain_ = 2.0;
     QString audioDeviceId_;
     quint32 audioSequence_ = 0;
+    int gamepadBrightness_ = 3;
+    int sentBrightness_ = 0;
+    qint64 sentBrightnessBoot_ = -1;
     adpcm_channel_t adpcm_[2]{};
     stream::PictureSizeControl pictureSize_;
     stream::RumbleDriver rumble_;

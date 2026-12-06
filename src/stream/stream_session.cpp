@@ -18,6 +18,8 @@ void StreamController::connectDevice(const QString& port)
         return;
     error_.clear();
     link_.forget();
+    sentBrightness_ = 0;
+    sentBrightnessBoot_ = -1;
     sequence_ = 0;
     stats_.totalFrames = stats_.bytes = stats_.idrs = 0;
     input_.reset();
@@ -136,6 +138,39 @@ void StreamController::vibrate(int milliseconds)
     QByteArray payload;
     stream::append32(payload, quint32(std::clamp(milliseconds, 0, 5000)));
     link_.send(stream::packet(VIBRATE, audioSequence_++, payload));
+}
+void StreamController::setGamepadBrightness(int level)
+{
+    level = level < 1 ? 0 : std::min<int>(level, GAMEPAD_BRIGHTNESS_MAX);
+    if (level == gamepadBrightness_)
+        return;
+    gamepadBrightness_ = level;
+    sendGamepadBrightness();
+    emit changed();
+}
+void StreamController::stepGamepadBrightness(int step)
+{
+    constexpr int Middle = 3;
+    const int level = std::clamp(gamepadBrightness_ ? gamepadBrightness_ + step : Middle + step,
+                                 int(GAMEPAD_BRIGHTNESS_MIN), int(GAMEPAD_BRIGHTNESS_MAX));
+    if (level == gamepadBrightness_)
+        return;
+    setGamepadBrightness(level);
+    emit gamepadBrightnessAdjusted(level);
+}
+void StreamController::sendGamepadBrightness()
+{
+    const auto& feedback = link_.feedback();
+    if (!gamepadBrightness_ || !connected() || !feedback.hello || halting_ ||
+        (sentBrightness_ == gamepadBrightness_ && sentBrightnessBoot_ == qint64(feedback.bootId)))
+        return;
+    QByteArray payload;
+    stream::append32(payload, quint32(gamepadBrightness_));
+    if (!link_.send(stream::packet(GAMEPAD_BRIGHTNESS, audioSequence_++, payload)))
+        return;
+    sentBrightness_ = gamepadBrightness_;
+    sentBrightnessBoot_ = feedback.bootId;
+    note(QString("GamePad brightness %1").arg(gamepadBrightness_));
 }
 void StreamController::setAudioEnabled(bool value)
 {

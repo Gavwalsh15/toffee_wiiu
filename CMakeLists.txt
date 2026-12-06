@@ -96,7 +96,7 @@ include(cmake/ViGEm.cmake)
 include(cmake/DisplayDriver.cmake)
 include(cmake/FirmwareBundle.cmake)
 
-qt_add_executable(toffee-cli src/cli/main.cpp)
+qt_add_executable(toffee-cli src/cli/main.cpp src/cli/profile.cpp)
 target_compile_options(toffee-cli PRIVATE ${TOFFEE_WARNINGS})
 target_link_options(toffee-cli PRIVATE -static)
 target_link_libraries(toffee-cli PRIVATE toffee_core)

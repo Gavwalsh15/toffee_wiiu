@@ -78,6 +78,7 @@ class InputController : public QObject {
   signals:
     void changed();
     void rumbleRequested(int strength);
+    void brightnessStepRequested(int step);
 
   private:
     void expire();

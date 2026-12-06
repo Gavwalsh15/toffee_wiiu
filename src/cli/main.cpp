@@ -3,8 +3,11 @@
 #include "inputs/input_controller.h"
 #include "stream/stream_controller.h"
 #include "app/config.h"
+#include "profile.h"
 #include "transport/device_transport.h"
 #include <QCommandLineParser>
+#include <QDir>
+#include <QFile>
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QGuiApplication>
@@ -66,6 +69,7 @@ Commands:
   input      Print the GamePad's input as it arrives
   dsu        Serve GamePad input over DSU without streaming
   pair       Make the bridge forget its GamePad and wait for a new one to pair
+  profiles   Show the config file and the profiles in it
   help       Show this text
 
 Run "toffee-cli <command> --help" for a command's options.
@@ -184,12 +188,105 @@ bool selectSource(StreamController& stream, int mode, const QString& wanted)
     return false;
 }
 
-void addInputOptions(QCommandLineParser& parser)
+QList<QCommandLineOption> profileOptions()
 {
-    parser.addOption({"port", "Serial port of the bridge (default: find it)", "name"});
-    parser.addOption({"json", "Print events as JSON lines"});
-    parser.addOption({"dsu", "Serve input over DSU on 127.0.0.1 for any DSU client"});
-    parser.addOption({"dsu-port", "DSU port (default 26760)", "port", "26760"});
+    return {{"profile", "Use a profile from the config file (see: toffee-cli profiles)", "name"},
+            {"config", "Config file to read (default: config.ini in Toffee's data folder)", "file"}};
+}
+
+QList<QCommandLineOption> sessionOptions(bool streaming)
+{
+    QList<QCommandLineOption> options = profileOptions();
+    options << QCommandLineOption{"port", "Serial port of the bridge (default: find it)", "name"}
+            << QCommandLineOption{"json", "Print events as JSON lines"}
+            << QCommandLineOption{"dsu", "Serve input over DSU on 127.0.0.1 for any DSU client"}
+            << QCommandLineOption{"dsu-port", "DSU port (default 26760)", "port", "26760"}
+            << QCommandLineOption{"brightness", "GamePad screen brightness, 1 to 5 (default 3)",
+                                  "level", "3"};
+    if (streaming)
+        options
+            << QCommandLineOption{"display", "Display to stream: index or part of its name", "display"}
+            << QCommandLineOption{"window", "Window to stream: part of its title", "title"}
+            << QCommandLineOption{"no-audio", "Do not send PC audio"}
+            << QCommandLineOption{"audio-gain", "Audio volume boost, 0.5 to 4 (default 2)", "gain", "2"}
+            << QCommandLineOption{"audio-device",
+                                  "Playback device name or endpoint ID (default follows Windows)",
+                                  "device"}
+            << QCommandLineOption{"touch-mouse", "Let the GamePad's touch screen move the mouse"}
+            << QCommandLineOption{"virtual-pad",
+                                  "Present the GamePad to Windows as an Xbox 360 controller"}
+            << QCommandLineOption{"xbox-layout", "With --virtual-pad: bottom button is A"}
+            << QCommandLineOption{"seconds", "Stop after this many seconds", "n"}
+            << QCommandLineOption{"source-wait",
+                                  "Seconds to wait for the window to appear (default 30)", "n", "30"};
+    return options;
+}
+
+QList<QCommandLineOption> demoOptions()
+{
+    QList<QCommandLineOption> options = profileOptions();
+    options << QCommandLineOption{"dsu-port", "DSU port (default 26760)", "port", "26760"}
+            << QCommandLineOption{"simulate", "Send moving fake input instead of using the bridge"};
+    return options;
+}
+
+QList<QCommandLineOption> pairOptions()
+{
+    QList<QCommandLineOption> options = profileOptions();
+    options << QCommandLineOption{"port", "Serial port of the bridge (default: find it)", "name"}
+            << QCommandLineOption{"json", "Print events as JSON lines"};
+    return options;
+}
+
+// Every option any command takes, so a profile shared by several commands can hold them all.
+QSet<QString> allOptionNames()
+{
+    QSet<QString> names;
+    for (const auto& list : {sessionOptions(true), demoOptions(), pairOptions()})
+        for (const auto& option : list)
+            for (const auto& name : option.names())
+                names.insert(name);
+    return names;
+}
+
+// Fills in the options a --profile (or the [default] profile) stands for. Reports and returns
+// false if the config file is unusable.
+bool applyProfile(QStringList& arguments, const QList<QCommandLineOption>& valid)
+{
+    QString error;
+    if (cli::expandProfile(arguments, valid, allOptionNames(), error))
+        return true;
+    err() << error << Qt::endl;
+    return false;
+}
+
+int listProfiles(const QStringList& arguments)
+{
+    const QString path = cli::configPath(arguments);
+    QFile file(path);
+    out() << "Config file: " << QDir::toNativeSeparators(path) << Qt::endl;
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
+    {
+        out() << "It does not exist yet. Create it with lines like:\n\n"
+                 "  [default]\n"
+                 "  brightness = 3\n\n"
+                 "  [cemu]\n"
+                 "  dsu = true\n"
+                 "  dsu-port = 26761\n\n"
+                 "then run: toffee-cli dsu --profile cemu"
+              << Qt::endl;
+        return Ok;
+    }
+    const auto config = cli::parseConfig(QString::fromUtf8(file.readAll()));
+    if (!config.error.isEmpty())
+    {
+        err() << config.error << Qt::endl;
+        return Failed;
+    }
+    for (const auto& name : config.names)
+        out() << (name == "default" ? "default  (always applied)" : name) << "  - "
+              << config.sections.value(name).size() << " option(s)" << Qt::endl;
+    return Ok;
 }
 
 int openBridge(StreamController& stream, const QCommandLineParser& parser, bool json)
@@ -212,26 +309,22 @@ int runSession(QGuiApplication& app, const QStringList& arguments, const QString
     const bool streaming = command == "stream";
     QCommandLineParser parser;
     parser.addHelpOption();
-    addInputOptions(parser);
-    if (streaming)
-    {
-        parser.addOption({"display", "Display to stream: index or part of its name", "display"});
-        parser.addOption({"window", "Window to stream: part of its title", "title"});
-        parser.addOption({"no-audio", "Do not send PC audio"});
-        parser.addOption({"audio-gain", "Audio volume boost, 0.5 to 4 (default 2)", "gain", "2"});
-        parser.addOption({"audio-device", "Playback device name or endpoint ID (default follows Windows)", "device"});
-        parser.addOption({"touch-mouse", "Let the GamePad's touch screen move the mouse"});
-        parser.addOption(
-            {"virtual-pad", "Present the GamePad to Windows as an Xbox 360 controller"});
-        parser.addOption({"xbox-layout", "With --virtual-pad: bottom button is A"});
-        parser.addOption({"seconds", "Stop after this many seconds", "n"});
-        parser.addOption(
-            {"source-wait", "Seconds to wait for the window to appear (default 30)", "n", "30"});
-    }
+    parser.addOptions(sessionOptions(streaming));
     parser.process(arguments);
     const bool json = parser.isSet("json");
 
     StreamController stream;
+    if (parser.isSet("brightness"))
+    {
+        bool ok = false;
+        const int level = parser.value("brightness").toInt(&ok);
+        if (!ok || level < int(GAMEPAD_BRIGHTNESS_MIN) || level > int(GAMEPAD_BRIGHTNESS_MAX))
+        {
+            err() << "--brightness must be 1 to 5" << Qt::endl;
+            return Usage;
+        }
+        stream.setGamepadBrightness(level);
+    }
     DsuServer dsu;
     dsu.setInput(stream.input());
     if (parser.isSet("dsu"))
@@ -416,8 +509,7 @@ int runDsuDemo(QGuiApplication& app, const QStringList& arguments)
 {
     QCommandLineParser parser;
     parser.addHelpOption();
-    parser.addOption({"dsu-port", "DSU port (default 26760)", "port", "26760"});
-    parser.addOption({"simulate", "Send moving fake input instead of using the bridge"});
+    parser.addOptions(demoOptions());
     parser.process(arguments);
     InputController input;
     DsuServer dsu;
@@ -458,8 +550,7 @@ int runPair(QGuiApplication& app, const QStringList& arguments)
 {
     QCommandLineParser parser;
     parser.addHelpOption();
-    parser.addOption({"port", "Serial port of the bridge (default: find it)", "name"});
-    parser.addOption({"json", "Print events as JSON lines"});
+    parser.addOptions(pairOptions());
     parser.process(arguments);
     const bool json = parser.isSet("json");
 
@@ -526,14 +617,20 @@ int main(int argc, char** argv)
         return listPorts(json);
     if (command == "sources")
         return listSources(json);
+    if (command == "profiles")
+        return listProfiles(arguments);
     if (command == "stream" || command == "input")
-        return runSession(app, arguments, command);
+        return applyProfile(arguments, sessionOptions(command == "stream"))
+                   ? runSession(app, arguments, command)
+                   : Usage;
     if (command == "pair")
-        return runPair(app, arguments);
+        return applyProfile(arguments, pairOptions()) ? runPair(app, arguments) : Usage;
     if (command == "dsu")
     {
         if (arguments.contains("--simulate"))
-            return runDsuDemo(app, arguments);
+            return applyProfile(arguments, demoOptions()) ? runDsuDemo(app, arguments) : Usage;
+        if (!applyProfile(arguments, sessionOptions(false)))
+            return Usage;
         arguments.append("--dsu");
         return runSession(app, arguments, "dsu");
     }

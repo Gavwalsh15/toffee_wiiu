@@ -79,6 +79,10 @@ The stream is 864 × 480 at 59.94 fps, the GamePad's native format; other shapes
 Each picture is coarsened only as much as it needs to arrive in its own frame, so a desktop or
 text stays sharp. The session log shows the quantizer in use (`QP`, lower is sharper).
 
+The GamePad's own screen brightness (1 to 5, starting at 3) is set by **Settings → Screen brightness**
+while the bridge is connected. On the GamePad, hold **HOME** and press **+** to brighten or **−** to
+dim; Toffee keeps the new level as the setting.
+
 ## Features
 
 ### Second screen

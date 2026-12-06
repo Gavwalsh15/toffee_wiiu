@@ -17,7 +17,10 @@ enum {
     VIBRATE = 6,          // u32 LE duration in ms
     AUDIO_DATA_ADPCM = 7,
     PAIR_RESET = 8,
+    GAMEPAD_BRIGHTNESS = 9,
 };
+#define GAMEPAD_BRIGHTNESS_MIN 1u
+#define GAMEPAD_BRIGHTNESS_MAX 5u
 #define PAIR_RESET_MAGIC 0x52494150u /* "PAIR" */
 #define PAIR_RESET_BYTES 8u
 

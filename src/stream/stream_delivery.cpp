@@ -23,6 +23,7 @@ void StreamController::bridgeLost()
 }
 void StreamController::bridgeUpdated(bool wasReady)
 {
+    sendGamepadBrightness();
     const auto lastRx = link_.lastReceived();
     if (session_.active() && link_.feedback().completed >= qint64(sequence_))
     {

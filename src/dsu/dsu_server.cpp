@@ -48,9 +48,11 @@ quint32 read32(const QByteArray& data, int offset)
     return qFromLittleEndian<quint32>(data.constData() + offset);
 }
 
-quint8 stickByte(const QVariantList& axes, int index)
+quint8 stickByte(const QVariantList& rawAxes, int index)
 {
-    const double value = index < axes.size() ? axes[index].toDouble() : 0.0;
+    const int raw = index < rawAxes.size() ? rawAxes[index].toInt() : StickCentre;
+    const double value =
+        (std::clamp(raw, StickMin, StickMax) - StickCentre) / StickHalfRange;
     return quint8(std::lround(128.0 + std::clamp(value, -1.0, 1.0) * 127.0));
 }
 } // namespace
@@ -216,7 +218,7 @@ QByteArray DsuServer::padData()
 {
     const quint32 buttons = input_->buttons();
     auto has = [&](quint32 mask) { return (buttons & mask) != 0; };
-    const auto axes = input_->axes();
+    const auto axes = input_->rawAxes();
     Writer w;
     w.bytes = slotInfo();
     w.u8(1); // active
@@ -246,8 +248,10 @@ QByteArray DsuServer::padData()
     for (int i = 0; i < 6; ++i)
         w.u8(0); // second touch: unused
     w.u64(quint64(clock_.nsecsElapsed() / 1000));
-    for (const auto& value : input_->accel())
-        w.f32(float(value.toDouble()));
+    const auto accel = input_->accel();
+    w.f32(float(accel.value(0).toDouble()));
+    w.f32(float(-accel.value(2).toDouble()));
+    w.f32(float(accel.value(1).toDouble()));
     for (const auto& value : input_->gyro())
         w.f32(float(value.toDouble()));
     return w.bytes;

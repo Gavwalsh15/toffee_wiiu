@@ -98,7 +98,7 @@ ready, then start the encoder and send a begin record.
    sequence after a loss.
 3. **Deliver.** Pictures and audio chunks are sent to the ESP32-C5 as framed
    records over USB: a `TVU1` magic, record type, sequence, length and CRC32.
-   Types are begin, video picture, end, ADPCM audio, vibrate and pair reset.
+   Types are begin, video picture, end, ADPCM audio, vibrate, pair reset and GamePad brightness.
    The bridge reports each picture done, and the PC keeps at most three in
    flight.
 4. **Send.** The firmware sends video to the GamePad's video port and audio to
