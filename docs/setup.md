@@ -31,7 +31,9 @@ The release firmware is built for and tested on the
 [**Waveshare ESP32-C5-Zero**](https://www.waveshare.com/product/esp32-related/boards-kits/esp32-c5/esp32-c5-zero.htm),
 and switches on its onboard antenna. Other ESP32-C5 boards should work but are untested; for one
 with a different antenna arrangement, such as the ESP32-C5 mini kit, build the firmware with
-`CONFIG_ZERO_BOARD` off (see [building.md](building.md#firmware-options)).
+`CONFIG_ZERO_BOARD` off (see [building.md](building.md#firmware-options)). To use an antenna on the
+C5-Zero's IPEX connector instead of the onboard one, build it with
+`CONFIG_ZERO_BOARD_EXTERNAL_ANTENNA` on.
 
 Use the board's native **USB Serial/JTAG** port, the one wired straight to the chip rather than
 through a USB-to-serial chip. It usually shows in Windows as "USB Serial Device".
