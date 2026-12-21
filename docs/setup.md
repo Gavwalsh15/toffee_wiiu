@@ -110,6 +110,12 @@ The GamePad has one fixed-strength motor, so strong rumble runs continuously and
 pulses. Buttons keep their GamePad letters unless you turn on **Xbox button positions** (bottom
 button becomes A).
 
+**Player slot.** Windows gives each XInput controller the lowest free player slot (1 to 4) as it
+appears, and Toffee cannot choose it. The Inputs page shows the slot the GamePad got. If another
+controller was already connected, the GamePad is player 2, and a game that reads only player 1
+ignores it. To make the GamePad player 1, unplug the other controller, turn the Xbox controller
+option on, then plug the other controller back in.
+
 ### Touch, motion and emulators
 
 The **Inputs** page shows buttons, sticks, touch and motion live, sets the stick dead zone, and has
@@ -148,6 +154,10 @@ the bridge and away from other 5 GHz Wi-Fi.
 
 **The picture stutters or the stream restarts.** Try turning **Audio** off in Settings. Wi-Fi
 interference near the bridge is the usual cause.
+
+**"Native desktop format changed" or "the display is sending HDR frames".** Windows HDR is on for
+that display. Toffee asks Windows for a standard-range picture, but if the error stays, turn HDR off
+for the display (Settings, System, Display, HDR) and reselect the source.
 
 **Window capture shows nothing.** Press **Refresh sources**, choose the window again, and make sure
 it isn't minimised.

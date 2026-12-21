@@ -27,4 +27,6 @@ constexpr double StickHalfRange = 1150.0;
 // Accelerometer counts in 1 g, and gyro counts in degrees per second.
 constexpr double AccelPerG = 8000.0;
 constexpr double GyroDegreesPerCount = 1200.0 / 154000.0;
+constexpr double GyroDeadZoneDegreesPerSecond = 2.5;
+constexpr int GyroDeadZoneCounts = static_cast<int>(GyroDeadZoneDegreesPerSecond / GyroDegreesPerCount + 0.5);
 } // namespace gamepad

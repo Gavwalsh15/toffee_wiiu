@@ -42,7 +42,10 @@ StreamController::StreamController(QObject* parent) : QObject(parent), link_(clo
     connect(&audio_, &AudioCapture::chunk, this, &StreamController::audioChunk,
             Qt::QueuedConnection);
     connect(
-        &audio_, &AudioCapture::failed, this, [this](const QString& message) { note(message); },
+        &audio_, &AudioCapture::failed, this, [this](const QString& message) {
+            note(message);
+            emit audioNotice(message);
+        },
         Qt::QueuedConnection);
     connect(&input_, &InputController::rumbleRequested, &rumble_,
             &stream::RumbleDriver::setStrength);

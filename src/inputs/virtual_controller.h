@@ -21,6 +21,9 @@ class VirtualController : public QObject {
     void installDriver();
     void update(quint32 buttons, const QVariantList& axes);
     void release();
+    // The XInput player slot Windows gave the controller, 0 to 3, or -1 until it is known.
+    int slot() const { return slot_; }
+    void setSlot(int slot); // from the driver's notification
   signals:
     void stateChanged();
     void rumble(int strength);
@@ -32,8 +35,9 @@ class VirtualController : public QObject {
     void setState(State state, int error = 0);
     std::unique_ptr<Impl> impl_;
     State state_ = State::Off;
-    int error_ = 0;
+    int error_ = 0, slot_ = -1;
     QTimer installWatch_;
+    QTimer slotWatch_;
     int installChecks_ = 0;
     bool enabled_ = false, xboxLayout_ = false;
 };

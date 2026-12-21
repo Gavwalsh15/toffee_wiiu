@@ -65,12 +65,20 @@ XUSB_REPORT makeReport(quint32 buttons, const QVariantList& axes, bool xboxLayou
     return report;
 }
 
-VOID CALLBACK onRumble(PVIGEM_CLIENT, PVIGEM_TARGET, UCHAR large, UCHAR small, UCHAR, LPVOID user)
+// The driver reports the player slot (the LED number, 0 to 3) once Windows has assigned it, along
+// with the rumble motors.
+VOID CALLBACK onRumble(PVIGEM_CLIENT, PVIGEM_TARGET, UCHAR large, UCHAR small, UCHAR led,
+                       LPVOID user)
 {
     auto* self = static_cast<VirtualController*>(user);
     const int strength = std::max<int>(large, small);
     QMetaObject::invokeMethod(
-        self, [self, strength] { emit self->rumble(strength); }, Qt::QueuedConnection);
+        self,
+        [self, strength, led] {
+            self->setSlot(led);
+            emit self->rumble(strength);
+        },
+        Qt::QueuedConnection);
 }
 } // namespace
 
@@ -96,13 +104,25 @@ void VirtualController::connectBus()
     }
     vigem_target_x360_register_notification(impl->client, impl->target, onRumble, this);
     impl_ = std::move(impl);
+    slot_ = -1; // known once the driver reports it
     setState(State::Ready);
+    slotWatch_.start(250);
+}
+
+void VirtualController::setSlot(int slot)
+{
+    if (!impl_ || slot < 0 || slot > 3 || slot == slot_)
+        return;
+    slot_ = slot;
+    emit stateChanged();
 }
 
 void VirtualController::disconnectBus()
 {
     if (!impl_)
         return;
+    slot_ = -1;
+    slotWatch_.stop();
     vigem_target_x360_unregister_notification(impl_->target);
     vigem_target_remove(impl_->client, impl_->target);
     vigem_target_free(impl_->target);
@@ -126,6 +146,17 @@ void VirtualController::update(quint32 buttons, const QVariantList& axes)
 
 VirtualController::VirtualController(QObject* parent) : QObject(parent)
 {
+    slotWatch_.setInterval(250);
+    connect(&slotWatch_, &QTimer::timeout, this, [this] {
+        if (!impl_)
+            return slotWatch_.stop();
+        ULONG index = 0;
+        if (VIGEM_SUCCESS(vigem_target_x360_get_user_index(impl_->client, impl_->target, &index)))
+        {
+            setSlot(int(index));
+            slotWatch_.stop();
+        }
+    });
     installWatch_.setInterval(2000);
     connect(&installWatch_, &QTimer::timeout, this, [this] {
         retry();
@@ -206,7 +237,17 @@ QString VirtualController::status() const
     case State::Off:
         return QStringLiteral("Off");
     case State::Ready:
-        return QStringLiteral("Active · Windows sees an Xbox 360 controller");
+        if (slot_ < 0)
+            return QStringLiteral("Active · Windows sees an Xbox 360 controller");
+        if (slot_ == 0)
+            return QStringLiteral("Active · Windows sees an Xbox 360 controller as player 1");
+        // Windows gives each controller the lowest free slot as it appears, and many games read
+        // only player 1.
+        return QStringLiteral("Active · Windows sees an Xbox 360 controller as player %1. Another "
+                              "controller already has player 1, so games that read only player 1 "
+                              "will not see the GamePad. To get player 1, unplug the other "
+                              "controller, turn this on, then plug it back in.")
+            .arg(slot_ + 1);
     case State::DriverMissing:
         return QStringLiteral("The ViGEmBus driver is not installed");
     case State::Installing:

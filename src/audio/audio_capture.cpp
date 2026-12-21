@@ -103,6 +103,7 @@ void AudioCapture::run()
     timeBeginPeriod(1);
     QByteArray pending;
     bool reported = false;
+    bool fallbackReported = false;
     while (!stop_)
     {
         Com<IMMDeviceEnumerator> enumerator;
@@ -131,8 +132,34 @@ void AudioCapture::run()
                 hr = enumerator->GetDevice(id.c_str(), device.put());
                 if (FAILED(hr))
                 {
-                    emit failed("Selected playback device is unavailable; using the Windows default device.");
-                    hr = enumerator->GetDefaultAudioEndpoint(eRender, eConsole, device.put());
+                    bool resolved = false;
+                    if (!deviceName_.isEmpty())
+                    {
+                        for (const auto& item : devices())
+                        {
+                            const auto entry = item.toMap();
+                            if (entry.value("name").toString().contains(deviceName_, Qt::CaseInsensitive))
+                            {
+                                const std::wstring replacement = entry.value("id").toString().toStdWString();
+                                hr = enumerator->GetDevice(replacement.c_str(), device.put());
+                                if (SUCCEEDED(hr))
+                                {
+                                    deviceId_ = entry.value("id").toString();
+                                    fallbackReported = false;
+                                    emit failed("Playback device endpoint changed; reconnected to " + deviceName_ + ".");
+                                    resolved = true;
+                                }
+                                break;
+                            }
+                        }
+                    }
+                    if (!resolved)
+                    {
+                        if (!fallbackReported)
+                            emit failed("Selected playback device is unavailable; using the Windows default device.");
+                        fallbackReported = true;
+                        hr = enumerator->GetDefaultAudioEndpoint(eRender, eConsole, device.put());
+                    }
                 }
             }
         }

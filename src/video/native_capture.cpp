@@ -11,6 +11,7 @@
 #include <windows.h>
 #include <d3d11.h>
 #include <dxgi1_2.h>
+#include <dxgi1_5.h>
 
 namespace video {
 namespace profile = toffee::video;
@@ -190,7 +191,15 @@ class DisplayReader {
                                      D3D11_CREATE_DEVICE_BGRA_SUPPORT, nullptr, 0,
                                      D3D11_SDK_VERSION, device_.put(), &level, context_.put())))
             return "D3D capture device creation failed";
-        if (FAILED(target.output->DuplicateOutput(device_.p, duplication_.put())))
+        // With Windows HDR on, plain duplication hands over 16-bit float frames. Asking for 8-bit
+        // frames only makes Windows convert the picture to SDR for us.
+        Com<IDXGIOutput5> output5;
+        const DXGI_FORMAT sdr = DXGI_FORMAT_B8G8R8A8_UNORM;
+        const bool sdrDuplication =
+            SUCCEEDED(target.output->QueryInterface(__uuidof(IDXGIOutput5),
+                                                    reinterpret_cast<void**>(output5.put()))) &&
+            SUCCEEDED(output5->DuplicateOutput1(device_.p, 0, 1, &sdr, duplication_.put()));
+        if (!sdrDuplication && FAILED(target.output->DuplicateOutput(device_.p, duplication_.put())))
             return "Desktop duplication failed";
         DXGI_OUTDUPL_DESC outputSpec{};
         duplication_->GetDesc(&outputSpec);
@@ -227,8 +236,14 @@ class DisplayReader {
         }
         D3D11_TEXTURE2D_DESC spec{};
         texture->GetDesc(&spec);
-        if (spec.Format != DXGI_FORMAT_B8G8R8A8_UNORM || int(spec.Width) != size_.width() ||
-            int(spec.Height) != size_.height())
+        if (spec.Format != DXGI_FORMAT_B8G8R8A8_UNORM)
+        {
+            duplication_->ReleaseFrame();
+            return failed(error, "The display is sending HDR frames, which Toffee cannot stream. "
+                                 "Turn off HDR for this display in Windows (Settings, System, "
+                                 "Display), then reselect the source");
+        }
+        if (int(spec.Width) != size_.width() || int(spec.Height) != size_.height())
         {
             duplication_->ReleaseFrame();
             return failed(error, "Native desktop format changed; reselect the source");

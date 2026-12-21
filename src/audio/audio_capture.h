@@ -18,6 +18,7 @@ class AudioCapture : public QObject {
     bool running() const { return thread_.joinable(); }
     void setGain(double gain) { gain_ = float(std::clamp(gain, 0.25, 6.0)); }
     void setDeviceId(const QString& id) { deviceId_ = id; }
+    void setDeviceName(const QString& name) { deviceName_ = name; }
     static QVariantList devices();
   signals:
     void chunk(const QByteArray& pcm);
@@ -29,4 +30,5 @@ class AudioCapture : public QObject {
     std::atomic_bool stop_{false};
     std::atomic<float> gain_{1.0f};
     QString deviceId_;
+    QString deviceName_;
 };

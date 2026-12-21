@@ -107,6 +107,7 @@ void StreamController::startAudio()
         return;
     audio_.setGain(audioGain_);
     audio_.setDeviceId(audioDeviceId_);
+    audio_.setDeviceName(audioDeviceName_);
     adpcm_[0] = adpcm_[1] = {};
     audio_.start();
 }

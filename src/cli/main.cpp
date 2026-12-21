@@ -360,6 +360,7 @@ int runSession(QGuiApplication& app, const QStringList& arguments, const QString
         const QString wantedAudio = parser.value("audio-device");
         if (!wantedAudio.isEmpty())
         {
+            stream.setAudioDeviceName(wantedAudio);
             bool found = false;
             for (const auto& item : AudioCapture::devices())
             {
@@ -401,6 +402,9 @@ int runSession(QGuiApplication& app, const QStringList& arguments, const QString
     int result = Ok;
     bool started = false, waitedForWindow = false, sawReady = false;
     int shownPairing = -1;
+    QObject::connect(&stream, &StreamController::audioNotice, &app, [&](const QString& message) {
+        emitEvent(json, "audio", message);
+    });
     QElapsedTimer sinceStart;
     sinceStart.start();
     QString lastStatus;

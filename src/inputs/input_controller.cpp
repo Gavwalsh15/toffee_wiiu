@@ -211,7 +211,8 @@ bool InputController::report(quint32 sequence, const QByteArray& report)
         accel_[i] = qFromLittleEndian<qint16>(report.constData() + offset::Accel + 2 * i);
         const auto* g = reinterpret_cast<const quint8*>(report.constData()) + offset::Gyro + 3 * i;
         const int value = g[0] | (g[1] << 8) | (g[2] << 16);
-        gyro_[i] = (value ^ 0x800000) - 0x800000; // sign-extend 24 bits
+        const int gyro = (value ^ 0x800000) - 0x800000; // sign-extend 24 bits
+        gyro_[i] = std::abs(gyro) <= gamepad::GyroDeadZoneCounts ? 0 : gyro;
     }
     int x = 0, y = 0;
     for (int i = 0; i < 10; ++i)

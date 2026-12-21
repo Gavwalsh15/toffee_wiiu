@@ -126,6 +126,7 @@ class StreamController : public QObject {
     QVariantList audioDevices() const { return AudioCapture::devices(); }
     QString audioDeviceId() const { return audioDeviceId_; }
     void setAudioDeviceId(const QString& id);
+    void setAudioDeviceName(const QString& name) { audioDeviceName_ = name; audio_.setDeviceName(name); }
     Q_INVOKABLE void connectDevice(const QString& port);
     Q_INVOKABLE void disconnectDevice();
     Q_INVOKABLE void startStream();
@@ -140,6 +141,7 @@ class StreamController : public QObject {
     void deviceDisconnected();
     void bridgeIncompatible();
     void gamepadBrightnessAdjusted(int level);
+    void audioNotice(const QString& message);
 
   private:
     void tick();
@@ -187,6 +189,7 @@ class StreamController : public QObject {
     bool audioEnabled_ = true;
     double audioGain_ = 2.0;
     QString audioDeviceId_;
+    QString audioDeviceName_;
     quint32 audioSequence_ = 0;
     int gamepadBrightness_ = 3;
     int sentBrightness_ = 0;
