@@ -114,3 +114,19 @@ index ebbaf698..9b1f6ec9 100644
                  if( a->i_satd_chroma_dir[i_mode] < i_thresh && i_mode != a->i_predict8x8chroma )
                      predict_mode_sorted[i_max++] = i_mode;
              }
+diff --git a/encoder/encoder.c b/encoder/encoder.c
+index e6c27b9..37ce523 100644
+--- a/encoder/encoder.c
++++ b/encoder/encoder.c
+@@ -190,7 +190,10 @@ static void x264_slice_header_init( x264_t *h, x264_slice_header_t *sh,
+ 
+     int deblock_thresh = i_qp + 2 * X264_MIN(param->i_deblocking_filter_alphac0, param->i_deblocking_filter_beta);
+     /* If effective qp <= 15, deblocking would have no effect anyway */
+-    if( param->b_deblocking_filter && (h->mb.b_variable_qp || 15 < deblock_thresh ) )
++    /* Toffee: in DRH mode no slice header tells the GamePad that the filter is off, and the slice
++     * QP stays 32. Blocks without residual before the first QP delta inherit it, so they are
++     * filtered on the GamePad and have to be filtered here as well. */
++    if( param->b_deblocking_filter && (h->mb.b_variable_qp || 15 < deblock_thresh || param->b_drh_mode ) )
+         sh->i_disable_deblocking_filter_idc = param->b_sliced_threads ? 2 : 0;
+     else
+         sh->i_disable_deblocking_filter_idc = 1;
