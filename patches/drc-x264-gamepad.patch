@@ -115,7 +115,7 @@ index ebbaf698..9b1f6ec9 100644
                      predict_mode_sorted[i_max++] = i_mode;
              }
 diff --git a/encoder/encoder.c b/encoder/encoder.c
-index e6c27b9..37ce523 100644
+index e6c27b90..e4cccfa6 100644
 --- a/encoder/encoder.c
 +++ b/encoder/encoder.c
 @@ -190,7 +190,10 @@ static void x264_slice_header_init( x264_t *h, x264_slice_header_t *sh,
@@ -130,3 +130,17 @@ index e6c27b9..37ce523 100644
          sh->i_disable_deblocking_filter_idc = param->b_sliced_threads ? 2 : 0;
      else
          sh->i_disable_deblocking_filter_idc = 1;
+@@ -1070,10 +1073,11 @@ static int x264_validate_parameters( x264_t *h, int b_open )
+         h->param.analyse.i_chroma_qp_offset += 6;
+     /* Psy RDO increases overall quantizers to improve the quality of luma--this indirectly hurts chroma quality */
+     /* so we lower the chroma QP offset to compensate */
+-    if( b_open && h->mb.i_psy_rd && !h->param.b_avcintra_compat )
++    /* DRH mode sends no PPS and the GamePad assumes an offset of 0, so the colours would drift. */
++    if( b_open && h->mb.i_psy_rd && !h->param.b_avcintra_compat && !h->param.b_drh_mode )
+         h->param.analyse.i_chroma_qp_offset -= h->param.analyse.f_psy_rd < 0.25 ? 1 : 2;
+     /* Psy trellis has a similar effect. */
+-    if( b_open && h->mb.i_psy_trellis && !h->param.b_avcintra_compat )
++    if( b_open && h->mb.i_psy_trellis && !h->param.b_avcintra_compat && !h->param.b_drh_mode )
+         h->param.analyse.i_chroma_qp_offset -= h->param.analyse.f_psy_trellis < 0.25 ? 1 : 2;
+     h->param.analyse.i_chroma_qp_offset = x264_clip3(h->param.analyse.i_chroma_qp_offset, -12, 12);
+     /* MB-tree requires AQ to be on, even if the strength is zero. */
