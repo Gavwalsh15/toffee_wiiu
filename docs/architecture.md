@@ -98,7 +98,8 @@ ready, then start the encoder and send a begin record.
    sequence after a loss.
 3. **Deliver.** Pictures and audio chunks are sent to the ESP32-C5 as framed
    records over USB: a `TVU1` magic, record type, sequence, length and CRC32.
-   Types are begin, video picture, end, ADPCM audio, vibrate, pair reset and GamePad brightness.
+   Types are begin, video picture, end, ADPCM audio, vibrate, pair reset, GamePad brightness and
+   antenna.
    The bridge reports each picture done, and the PC keeps at most three in
    flight.
 4. **Send.** The firmware sends video to the GamePad's video port and audio to
@@ -116,7 +117,8 @@ The shared video profile, wire limits and record types are defined in `src/commo
 directions use the same framing (`common/record.h`): a magic, the record type, a sequence, a
 length and a CRC-32 of the payload.
 
-- **PC to bridge** (`TVU1`): begin, video picture, end, ADPCM audio, vibrate and pair reset
+- **PC to bridge** (`TVU1`): begin, video picture, end, ADPCM audio, vibrate, pair reset, GamePad
+  brightness and antenna
   (`common/wire_limits.h`). The firmware parses them in `firmware/src/transport/record_parser.h`
   and the PC builds them in `src/stream/protocol.cpp`.
 - **Bridge to PC** (`TVB1`, `common/bridge_record.h`): hello, state, picture done, stream ready,
@@ -125,7 +127,10 @@ length and a CRC-32 of the payload.
   the firmware's log text on the same USB stream. The bridge sends hello and state every second,
   so the PC learns the firmware's protocol version and whether the GamePad is ready without
   asking, and an app that finds no hello (an older firmware) tells the user to flash the new one.
-  A record that is damaged is skipped without losing the ones after it.
+  A record that is damaged is skipped without losing the ones after it. State also carries the
+  antenna in use; it is 0 from a bridge that cannot switch, and the PC then sends no antenna record.
+  A bridge that gets one saves the choice and restarts, because switching while Wi-Fi transmits can
+  stall every send.
 
 Change a record's meaning, and bump `BRIDGE_PROTOCOL_VERSION`.
 

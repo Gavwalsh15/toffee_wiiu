@@ -14,17 +14,18 @@ menu "Toffee"
         bool "Waveshare C5-Zero onboard antenna switch"
         default n
         help
-            Selects the onboard antenna by driving GPIO26 low. Leave disabled
-            for the MINI-KIT, which has a different antenna arrangement.
+            Drives GPIO26 to select the onboard antenna, or the one the PC
+            chose. Leave disabled for the MINI-KIT, which has a different
+            antenna arrangement.
     config ZERO_BOARD_EXTERNAL_ANTENNA
-        bool "Use the C5-Zero's external antenna connector"
+        bool "Start with the C5-Zero's external antenna connector"
         depends on ZERO_BOARD
         default n
         help
-            Drives GPIO26 high instead, which selects the IPEX connector.
-            Only for a board with an antenna attached there. The transmit
-            power stays the same, so the antenna's gain adds to the radiated
-            power.
+            Selects the IPEX connector (GPIO26 high) until the PC chooses an
+            antenna; the bridge then keeps that choice. Only for a board with
+            an antenna attached there. The transmit power stays the same, so
+            the antenna's gain adds to the radiated power.
     config TOFFEE_VIDEO_HOLD_FRAMES
         bool "Send identity P pictures during active USB gaps"
         default n

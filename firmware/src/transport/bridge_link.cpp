@@ -1,5 +1,6 @@
 #include "bridge_link.h"
 #include "common/bridge_record.h"
+#include "network/antenna.h"
 #include "network/pairing_ap.h"
 #include "video/video_stream.h"
 #include "driver/usb_serial_jtag.h"
@@ -32,7 +33,8 @@ void bridge_send_state(void)
 {
     const int code = pairing_ap_code();
     const uint8_t payload[4] = {video_stream_gamepad_ready() ? (uint8_t)1 : (uint8_t)0,
-                                code >= 0 ? (uint8_t)1 : (uint8_t)0, (uint8_t)(code >= 0 ? code : 0), 0};
+                                code >= 0 ? (uint8_t)1 : (uint8_t)0,
+                                (uint8_t)(code >= 0 ? code : 0), antenna_current()};
     bridge_send(BRIDGE_STATE, 0, payload, sizeof(payload));
 }
 

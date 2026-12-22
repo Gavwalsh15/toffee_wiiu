@@ -1,9 +1,8 @@
 #include "network/wifi_setup.h"
+#include "network/antenna.h"
 
-#include "driver/gpio.h"
 #include "esp_err.h"
 #include "esp_event.h"
-#include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_wifi.h"
 #include "nvs_flash.h"
@@ -12,20 +11,8 @@
 
 void wifi_setup(uint8_t ap_mac[6])
 {
-#if CONFIG_ZERO_BOARD
-    // GPIO26 drives the C5-Zero's antenna switch: low selects the onboard antenna, high the IPEX
-    // connector.
-#if CONFIG_ZERO_BOARD_EXTERNAL_ANTENNA
-    const uint32_t antenna_level = 1;
-#else
-    const uint32_t antenna_level = 0;
-#endif
-    ESP_ERROR_CHECK(gpio_reset_pin(GPIO_NUM_26));
-    ESP_ERROR_CHECK(gpio_set_level(GPIO_NUM_26, antenna_level));
-    ESP_ERROR_CHECK(gpio_set_direction(GPIO_NUM_26, GPIO_MODE_OUTPUT));
-    ESP_LOGI("wifi_setup", "C5-Zero antenna: %s", antenna_level ? "external (IPEX)" : "onboard");
-#endif
     ESP_ERROR_CHECK(nvs_flash_init());
+    antenna_start();
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
     esp_netif_t* ap = esp_netif_create_default_wifi_ap();

@@ -10,6 +10,7 @@
 namespace {
 constexpr qint64 StopDrainTimeoutUs = 2'000'000;
 constexpr int ReconnectAttempts = 60; // one a second
+constexpr qint64 AntennaRestartUs = 3'000'000;
 } // namespace
 
 void StreamController::connectDevice(const QString& port)
@@ -20,6 +21,7 @@ void StreamController::connectDevice(const QString& port)
     link_.forget();
     sentBrightness_ = 0;
     sentBrightnessBoot_ = -1;
+    sentAntennaBoot_ = -1;
     sequence_ = 0;
     stats_.totalFrames = stats_.bytes = stats_.idrs = 0;
     input_.reset();
@@ -172,6 +174,41 @@ void StreamController::sendGamepadBrightness()
     sentBrightness_ = gamepadBrightness_;
     sentBrightnessBoot_ = feedback.bootId;
     note(QString("GamePad brightness %1").arg(gamepadBrightness_));
+}
+void StreamController::selectAntenna(int antenna)
+{
+    if (antenna != int(ANTENNA_ONBOARD) && antenna != int(ANTENNA_EXTERNAL))
+        return;
+    wantedAntenna_ = antenna;
+    sendAntenna();
+}
+bool StreamController::antennaPending() const
+{
+    return connected() && sentAntennaBoot_ == qint64(link_.feedback().bootId) &&
+           elapsedUs() - sentAntennaAt_ < AntennaRestartUs;
+}
+void StreamController::sendAntenna()
+{
+    // A bridge without a switch, or with firmware from before this record, reports ANTENNA_FIXED.
+    if (!wantedAntenna_ || antenna() <= int(ANTENNA_FIXED) || halting_)
+        return;
+    // The bridge restarts to switch, so only its next boot tells whether the choice arrived.
+    const qint64 boot = link_.feedback().bootId;
+    if (sentAntennaBoot_ == boot)
+        return;
+    if (antenna() == wantedAntenna_)
+    {
+        wantedAntenna_ = 0;
+        return;
+    }
+    QByteArray payload;
+    stream::append32(payload, quint32(wantedAntenna_));
+    if (!link_.send(stream::packet(ANTENNA_SELECT, audioSequence_++, payload)))
+        return;
+    note(QString("Bridge antenna: %1")
+             .arg(wantedAntenna_ == int(ANTENNA_EXTERNAL) ? "external" : "onboard"));
+    sentAntennaBoot_ = boot;
+    sentAntennaAt_ = elapsedUs();
 }
 void StreamController::setAudioEnabled(bool value)
 {
