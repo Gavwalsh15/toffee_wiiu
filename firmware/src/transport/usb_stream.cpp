@@ -162,11 +162,7 @@ static void finish_record(void* unused, uint32_t expected_crc)
         else if (receiving_audio_type == GAMEPAD_BRIGHTNESS)
             runtime_set_gamepad_brightness(record_u32(audio_payload));
         else
-        {
-            static uint8_t pcm[AUDIO_CHUNK_BYTES];
-            if (adpcm_decode_block(audio_payload, pcm))
-                audio_stream_push(pcm, sizeof(pcm));
-        }
+            audio_stream_push(audio_payload);
         return;
     }
     record_slot_t* slot = receiving;
