@@ -1,5 +1,5 @@
 #include "audio_stream.h"
-#include "common/wire_limits.h"
+#include "common/ulaw.h"
 #include "video/video_stream.h"
 
 #include "esp_log.h"
@@ -15,11 +15,13 @@
 
 #define GAMEPAD_AUDIO_PORT 50121
 #define ASTRM_HEADER_SIZE 8
-// One chunk is 10 ms. Large pictures can hold for ~20 ms, keep 30 ms
-#define BUFFER_BYTES (AUDIO_CHUNK_BYTES * 7)
+// One block is 10 ms. A large picture on USB can hold audio back for 60 ms or more, and the blocks
+// behind it then arrive at once. Blocks wait as mu-law, half the size of PCM.
+#define BUFFER_BLOCKS 14
+#define BUFFER_BYTES (ULAW_BLOCK_BYTES * BUFFER_BLOCKS)
 #define CHUNK_MS 10
-#define PRIME_CHUNKS 3
-#define CATCH_UP_CHUNKS 6
+#define PRIME_BLOCKS 3
+#define CATCH_UP_BLOCKS 8
 
 static const char* TAG = "audio_stream";
 static StreamBufferHandle_t buffer;
@@ -33,16 +35,16 @@ void audio_stream_set_active(bool value)
     atomic_store_explicit(&active, value, memory_order_release);
 }
 
-void audio_stream_push(const uint8_t* data, size_t length)
+void audio_stream_push(const uint8_t* block)
 {
     if (!buffer || !atomic_load_explicit(&active, memory_order_acquire))
         return;
-    if (xStreamBufferSpacesAvailable(buffer) < length)
+    if (xStreamBufferSpacesAvailable(buffer) < ULAW_BLOCK_BYTES)
     {
         atomic_fetch_add_explicit(&dropped, 1, memory_order_relaxed);
         return;
     }
-    xStreamBufferSend(buffer, data, length, 0);
+    xStreamBufferSend(buffer, block, ULAW_BLOCK_BYTES, 0);
 }
 
 void audio_stream_vibrate(uint32_t duration_ms)
@@ -83,6 +85,7 @@ static bool send_packet(uint8_t* packet, bool vibrate, uint16_t& sequence,
 static void audio_sender_task(void*)
 {
     uint8_t packet[ASTRM_HEADER_SIZE + AUDIO_CHUNK_BYTES];
+    static uint8_t block[ULAW_BLOCK_BYTES];
     uint16_t sequence = 0;
     bool primed = false;
     unsigned release_packets = 0;
@@ -108,9 +111,9 @@ static void audio_sender_task(void*)
         if (vibrate)
             release_packets = 3; 
         size_t level = xStreamBufferBytesAvailable(buffer);
-        if (!primed && level >= AUDIO_CHUNK_BYTES * PRIME_CHUNKS)
+        if (!primed && level >= ULAW_BLOCK_BYTES * PRIME_BLOCKS)
             primed = true;
-        if (primed && level < AUDIO_CHUNK_BYTES)
+        if (primed && level < ULAW_BLOCK_BYTES)
         {
             primed = false;
             atomic_fetch_add_explicit(&underruns, 1, memory_order_relaxed);
@@ -128,12 +131,12 @@ static void audio_sender_task(void*)
         }
         release_packets = 0;
         // The PC and ESP clocks differ slightly
-        const unsigned count = level >= AUDIO_CHUNK_BYTES * CATCH_UP_CHUNKS ? 2 : 1;
+        const unsigned count = level >= ULAW_BLOCK_BYTES * CATCH_UP_BLOCKS ? 2 : 1;
         for (unsigned i = 0; i < count; ++i)
         {
-            if (xStreamBufferReceive(buffer, packet + ASTRM_HEADER_SIZE, AUDIO_CHUNK_BYTES, 0) !=
-                AUDIO_CHUNK_BYTES)
+            if (xStreamBufferReceive(buffer, block, sizeof(block), 0) != sizeof(block))
                 break;
+            ulaw_decode_block(block, packet + ASTRM_HEADER_SIZE);
             send_packet(packet, vibrate, sequence, destination);
         }
 
@@ -159,6 +162,6 @@ void audio_stream_start(void)
         ESP_LOGE(TAG, "Could not start PC audio; the stream will be silent");
         return;
     }
-    ESP_LOGI(TAG, "PC audio ready: %u-byte chunks, %u-byte buffer", AUDIO_CHUNK_BYTES,
+    ESP_LOGI(TAG, "PC audio ready: %u-byte blocks, %u-byte buffer", ULAW_BLOCK_BYTES,
              BUFFER_BYTES);
 }

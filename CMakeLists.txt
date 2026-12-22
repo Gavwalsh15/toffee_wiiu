@@ -120,8 +120,16 @@ set_target_properties(protocol_test PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC O
 add_test(NAME build_protocol_test COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" --target protocol_test)
 add_test(NAME protocol COMMAND protocol_test)
 set_tests_properties(protocol PROPERTIES DEPENDS build_protocol_test)
-add_custom_target(check COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure DEPENDS protocol_test
-                  COMMENT "Running the host test" VERBATIM)
+add_executable(write_queue_test EXCLUDE_FROM_ALL tests/write_queue_test.cpp)
+target_compile_options(write_queue_test PRIVATE ${TOFFEE_WARNINGS})
+target_link_options(write_queue_test PRIVATE -static)
+target_link_libraries(write_queue_test PRIVATE toffee_core)
+set_target_properties(write_queue_test PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME build_write_queue_test COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" --target write_queue_test)
+add_test(NAME write_queue COMMAND write_queue_test)
+set_tests_properties(write_queue PROPERTIES DEPENDS build_write_queue_test)
+add_custom_target(check COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure DEPENDS protocol_test write_queue_test
+                  COMMENT "Running the host tests" VERBATIM)
 
 file(GLOB_RECURSE TOFFEE_CPP_FILES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
