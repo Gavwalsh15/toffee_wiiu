@@ -43,13 +43,18 @@ bool SerialWriteQueue::enqueue(const QByteArray& bytes, qint64 tag, bool urgent)
         for (auto& end : ends_)
             end -= offset_;
         ends_.removeIf([](qsizetype end) { return end <= 0; });
+        urgentEnd_ = std::max<qsizetype>(0, urgentEnd_ - offset_);
         offset_ = 0;
     }
     qsizetype at = pending_.size();
-    if (urgent && (headStarts_ || pending_.isEmpty()))
+    if (urgent && urgentEnd_)
+        at = urgentEnd_; // behind earlier urgent records, or audio would arrive newest first
+    else if (urgent && (headStarts_ || pending_.isEmpty()))
         at = 0;
     else if (urgent && !ends_.isEmpty())
         at = ends_.first();
+    if (urgent)
+        urgentEnd_ = at + bytes.size();
     if (profiling_)
     {
         const quint64 begin = submittedBytes_ + quint64(at - offset_);
@@ -98,6 +103,7 @@ void SerialWriteQueue::pump()
     {
         pending_.clear();
         ends_.clear();
+        urgentEnd_ = 0;
         headStarts_ = true;
         offset_ = 0;
     }
@@ -139,6 +145,7 @@ void SerialWriteQueue::clear()
 {
     pending_.clear();
     ends_.clear();
+    urgentEnd_ = 0;
     headStarts_ = true;
     offset_ = 0;
     error_.clear();
