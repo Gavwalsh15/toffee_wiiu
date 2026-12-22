@@ -2,6 +2,7 @@
 #include "inputs/gamepad_buttons.h"
 #include "inputs/input_controller.h"
 #include "stream/stream_controller.h"
+#include "common/wire_limits.h"
 #include "app/config.h"
 #include "profile.h"
 #include "transport/device_transport.h"
@@ -103,6 +104,24 @@ void reportPairing(const StreamController& stream, bool json, int& shown)
                   {{"code", stream::pairingNames(code)}});
 }
 
+void reportAntenna(const StreamController& stream, bool json, int& shown)
+{
+    const int antenna = stream.antenna();
+    if (antenna < 0 || antenna == shown)
+        return;
+    shown = antenna;
+    if (antenna == int(ANTENNA_FIXED))
+        emitEvent(json, "antenna",
+                  "This bridge cannot switch its antenna: the board has no switch Toffee knows, or "
+                  "its firmware is too old",
+                  {{"antenna", QJsonValue::Null}});
+    else
+    {
+        const QString name = antenna == int(ANTENNA_EXTERNAL) ? "external" : "onboard";
+        emitEvent(json, "antenna", "Antenna: " + name, {{"antenna", name}});
+    }
+}
+
 int listPorts(bool json)
 {
     QJsonArray array;
@@ -194,6 +213,11 @@ QList<QCommandLineOption> profileOptions()
             {"config", "Config file to read (default: config.ini in Toffee's data folder)", "file"}};
 }
 
+QCommandLineOption antennaOption()
+{
+    return {"antenna", "Antenna the bridge uses from now on: onboard or external", "which"};
+}
+
 QList<QCommandLineOption> sessionOptions(bool streaming)
 {
     QList<QCommandLineOption> options = profileOptions();
@@ -202,7 +226,8 @@ QList<QCommandLineOption> sessionOptions(bool streaming)
             << QCommandLineOption{"dsu", "Serve input over DSU on 127.0.0.1 for any DSU client"}
             << QCommandLineOption{"dsu-port", "DSU port (default 26760)", "port", "26760"}
             << QCommandLineOption{"brightness", "GamePad screen brightness, 1 to 5 (default 3)",
-                                  "level", "3"};
+                                  "level", "3"}
+            << antennaOption();
     if (streaming)
         options
             << QCommandLineOption{"display", "Display to stream: index or part of its name", "display"}
@@ -234,7 +259,7 @@ QList<QCommandLineOption> pairOptions()
 {
     QList<QCommandLineOption> options = profileOptions();
     options << QCommandLineOption{"port", "Serial port of the bridge (default: find it)", "name"}
-            << QCommandLineOption{"json", "Print events as JSON lines"};
+            << QCommandLineOption{"json", "Print events as JSON lines"} << antennaOption();
     return options;
 }
 
@@ -304,6 +329,20 @@ int openBridge(StreamController& stream, const QCommandLineParser& parser, bool 
     return Ok;
 }
 
+// ANTENNA_FIXED without the option, or -1 if its value is wrong.
+int chosenAntenna(const QCommandLineParser& parser)
+{
+    if (!parser.isSet("antenna"))
+        return ANTENNA_FIXED;
+    const QString antenna = parser.value("antenna").toLower();
+    if (antenna == "onboard")
+        return ANTENNA_ONBOARD;
+    if (antenna == "external")
+        return ANTENNA_EXTERNAL;
+    err() << "--antenna must be onboard or external" << Qt::endl;
+    return -1;
+}
+
 int runSession(QGuiApplication& app, const QStringList& arguments, const QString& command)
 {
     const bool streaming = command == "stream";
@@ -325,6 +364,10 @@ int runSession(QGuiApplication& app, const QStringList& arguments, const QString
         }
         stream.setGamepadBrightness(level);
     }
+    const int antenna = chosenAntenna(parser);
+    if (antenna < 0)
+        return Usage;
+    stream.selectAntenna(antenna);
     DsuServer dsu;
     dsu.setInput(stream.input());
     if (parser.isSet("dsu"))
@@ -401,7 +444,7 @@ int runSession(QGuiApplication& app, const QStringList& arguments, const QString
     SetConsoleCtrlHandler(onInterrupt, TRUE);
     int result = Ok;
     bool started = false, waitedForWindow = false, sawReady = false;
-    int shownPairing = -1;
+    int shownPairing = -1, shownAntenna = -1;
     QObject::connect(&stream, &StreamController::audioNotice, &app, [&](const QString& message) {
         emitEvent(json, "audio", message);
     });
@@ -413,7 +456,10 @@ int runSession(QGuiApplication& app, const QStringList& arguments, const QString
     tick.setInterval(250);
     QObject::connect(&tick, &QTimer::timeout, &app, [&] {
         reportPairing(stream, json, shownPairing);
-        if (stream.ready() && !sawReady)
+        if (parser.isSet("antenna"))
+            reportAntenna(stream, json, shownAntenna);
+        const bool ready = stream.ready() && !stream.antennaPending();
+        if (ready && !sawReady)
         {
             sawReady = true;
             emitEvent(json, "ready", "GamePad ready");
@@ -437,7 +483,7 @@ int runSession(QGuiApplication& app, const QStringList& arguments, const QString
                 return;
             }
         }
-        if (!started && stream.ready() && stream.sourceReady() && stream.captureError().isEmpty())
+        if (!started && ready && stream.sourceReady() && stream.captureError().isEmpty())
         {
             started = true;
             stream.startStream();
@@ -559,11 +605,14 @@ int runPair(QGuiApplication& app, const QStringList& arguments)
     const bool json = parser.isSet("json");
 
     StreamController stream;
+    const int antenna = chosenAntenna(parser);
+    if (antenna < 0)
+        return Usage;
     if (const int code = openBridge(stream, parser, json); code != Ok)
         return code;
     SetConsoleCtrlHandler(onInterrupt, TRUE);
     int result = Failed;
-    int waitedMs = 0, shownPairing = -1;
+    int waitedMs = 0, shownPairing = -1, shownAntenna = -1;
     bool asked = false, sawCode = false;
     QTimer poll;
     QObject::connect(&poll, &QTimer::timeout, &app, [&] {
@@ -572,6 +621,8 @@ int runPair(QGuiApplication& app, const QStringList& arguments)
         {
             asked = true;
             stream.forgetPairing();
+            // Not before: a restart for the antenna would swallow the pairing request.
+            stream.selectAntenna(antenna);
             emitEvent(json, "pair",
                       "The bridge is restarting into pairing (Ctrl+C to stop waiting)");
         } else if (!asked && waitedMs >= 5000)
@@ -582,6 +633,8 @@ int runPair(QGuiApplication& app, const QStringList& arguments)
         if (!asked)
             return;
         reportPairing(stream, json, shownPairing);
+        if (parser.isSet("antenna"))
+            reportAntenna(stream, json, shownAntenna);
         sawCode = sawCode || shownPairing >= 0;
         if (sawCode && stream.ready())
         {

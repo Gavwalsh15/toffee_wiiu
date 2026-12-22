@@ -61,6 +61,7 @@ void Feedback::apply(const BridgeRecord& record)
         if (hello && id != bootId)
         {
             ready = false;
+            antenna = -1;
             profile = -1;
             completed = -1;
             reset();
@@ -77,6 +78,7 @@ void Feedback::apply(const BridgeRecord& record)
             idr = true;
         ready = payload[0] != 0;
         pairingCode = payload.size() >= 3 && payload[1] ? payload[2] : -1;
+        antenna = payload.size() >= 4 ? payload[3] : ANTENNA_FIXED;
         break;
     case BRIDGE_FRAME_DONE:
         completed = std::max(completed, qint64(record.sequence));

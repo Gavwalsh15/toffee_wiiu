@@ -72,7 +72,7 @@ with the two diagnostics options on, so turn them off again before committing.
 | Option | Default | Use |
 | --- | --- | --- |
 | `CONFIG_ZERO_BOARD` | `y` | Drives the Waveshare C5-Zero's antenna switch. Turn it off for other boards. |
-| `CONFIG_ZERO_BOARD_EXTERNAL_ANTENNA` | off | Switches the C5-Zero to an antenna on its IPEX connector |
+| `CONFIG_ZERO_BOARD_EXTERNAL_ANTENNA` | off | Starts the C5-Zero on its IPEX connector until an antenna is chosen in Toffee |
 | `CONFIG_CHANNEL` | `36` | The 5 GHz channel (36, 40, 44 or 48) |
 | `CONFIG_TOFFEE_MEMORY_DIAGNOSTICS` | off | Log allocation failures and memory headroom |
 | `CONFIG_TOFFEE_PROFILE` | off | Log per-task CPU use every five seconds |

@@ -31,9 +31,7 @@ The release firmware is built for and tested on the
 [**Waveshare ESP32-C5-Zero**](https://www.waveshare.com/product/esp32-related/boards-kits/esp32-c5/esp32-c5-zero.htm),
 and switches on its onboard antenna. Other ESP32-C5 boards should work but are untested; for one
 with a different antenna arrangement, such as the ESP32-C5 mini kit, build the firmware with
-`CONFIG_ZERO_BOARD` off (see [building.md](building.md#firmware-options)). To use an antenna on the
-C5-Zero's IPEX connector instead of the onboard one, build it with
-`CONFIG_ZERO_BOARD_EXTERNAL_ANTENNA` on.
+`CONFIG_ZERO_BOARD` off (see [building.md](building.md#firmware-options)).
 
 Use the board's native **USB Serial/JTAG** port, the one wired straight to the chip rather than
 through a USB-to-serial chip. It usually shows in Windows as "USB Serial Device".
@@ -131,6 +129,23 @@ Windows touch input.
 
 **Settings → Input sharing** shares buttons, touch and gyro with any DSU client, such as Cemu;
 see [framework.md](framework.md).
+
+### External antenna
+
+The C5-Zero can use an antenna on its IPEX connector instead of the onboard one.
+
+1. Unplug the bridge, attach the antenna, and plug the bridge in again.
+2. Connect, and set **Settings → Bridge antenna** to **External (IPEX)**, or run `toffee-cli` with
+   `--antenna external`.
+
+The bridge restarts to switch. A running stream ends, and the GamePad reconnects by itself. The
+bridge keeps the choice, also after restarts and firmware updates. Before you take the antenna off,
+switch back to **Onboard** (`--antenna onboard`): Espressif warns that transmitting without an
+antenna can damage the radio. The setting goes over USB, so it works even when the GamePad has no
+connection.
+
+If the GamePad connects but the stream keeps dropping out on **External (IPEX)** only, check the
+antenna, its cable and its plug.
 
 ## Logs and Bug Reports
 

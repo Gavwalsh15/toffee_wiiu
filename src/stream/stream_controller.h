@@ -53,6 +53,7 @@ class StreamController : public QObject {
     Q_PROPERTY(bool audioEnabled READ audioEnabled WRITE setAudioEnabled NOTIFY changed)
     Q_PROPERTY(double audioGain READ audioGain WRITE setAudioGain NOTIFY changed)
     Q_PROPERTY(int gamepadBrightness READ gamepadBrightness WRITE setGamepadBrightness NOTIFY changed)
+    Q_PROPERTY(int antenna READ antenna NOTIFY changed)
     Q_PROPERTY(QVariantList audioDevices READ audioDevices CONSTANT)
     Q_PROPERTY(QString audioDeviceId READ audioDeviceId WRITE setAudioDeviceId NOTIFY changed)
     Q_PROPERTY(InputController* input READ input CONSTANT)
@@ -123,6 +124,13 @@ class StreamController : public QObject {
     int gamepadBrightness() const { return gamepadBrightness_; }
     void setGamepadBrightness(int level);
     void stepGamepadBrightness(int step);
+    // The antenna the bridge reports: ANTENNA_* (common/wire_limits.h), or -1 before it has.
+    int antenna() const { return connected() ? link_.feedback().antenna : -1; }
+    // Asks for ANTENNA_ONBOARD or ANTENNA_EXTERNAL, now or once the bridge has reported its own.
+    // The bridge saves the choice and restarts to use it, which ends a running stream.
+    Q_INVOKABLE void selectAntenna(int antenna);
+    // The bridge is about to restart for selectAntenna, so a stream started now would not last.
+    bool antennaPending() const;
     QVariantList audioDevices() const { return AudioCapture::devices(); }
     QString audioDeviceId() const { return audioDeviceId_; }
     void setAudioDeviceId(const QString& id);
@@ -165,6 +173,7 @@ class StreamController : public QObject {
     QString encoderPath() const;
     void note(const QString& line);
     void sendGamepadBrightness();
+    void sendAntenna();
     bool sourceEditable() const { return !session_.active() && !session_.stopping(); }
     qint64 elapsedUs() const { return clock_.nsecsElapsed() / 1000; }
     bool linkLive() const
@@ -184,6 +193,7 @@ class StreamController : public QObject {
     qint64 stopDeadline_ = 0;
     QString statusBeforeReport_;
     int pairingBeforeReport_ = -1;
+    int antennaBeforeReport_ = -1;
     QTimer timer_;
     AudioCapture audio_;
     bool audioEnabled_ = true;
@@ -191,6 +201,9 @@ class StreamController : public QObject {
     QString audioDeviceId_;
     QString audioDeviceName_;
     quint32 audioSequence_ = 0;
+    int wantedAntenna_ = 0; // until the bridge reports it
+    qint64 sentAntennaBoot_ = -1;
+    qint64 sentAntennaAt_ = 0;
     int gamepadBrightness_ = 3;
     int sentBrightness_ = 0;
     qint64 sentBrightnessBoot_ = -1;

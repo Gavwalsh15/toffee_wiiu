@@ -5,6 +5,7 @@
 #include "bridge_link.h"
 #include "audio/audio_stream.h"
 #include "gamepad/gamepad_runtime.h"
+#include "network/antenna.h"
 #include "network/connection.h"
 #include "diagnostics/memory_diagnostics.h"
 #include "common/bridge_record.h"
@@ -99,7 +100,7 @@ static uint8_t* reserve_record(void* unused, uint8_t type, uint32_t sequence, ui
 {
     (void)unused;
     receiving_audio = type == AUDIO_DATA_ADPCM || type == VIBRATE || type == PAIR_RESET ||
-                      type == GAMEPAD_BRIGHTNESS;
+                      type == GAMEPAD_BRIGHTNESS || type == ANTENNA_SELECT;
     if (receiving_audio)
     {
         receiving_audio_type = type;
@@ -161,6 +162,8 @@ static void finish_record(void* unused, uint32_t expected_crc)
             audio_stream_vibrate(record_u32(audio_payload));
         else if (receiving_audio_type == GAMEPAD_BRIGHTNESS)
             runtime_set_gamepad_brightness(record_u32(audio_payload));
+        else if (receiving_audio_type == ANTENNA_SELECT)
+            antenna_select(record_u32(audio_payload));
         else
         {
             static uint8_t pcm[AUDIO_CHUNK_BYTES];

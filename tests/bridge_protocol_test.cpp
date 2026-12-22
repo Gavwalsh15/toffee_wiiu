@@ -168,18 +168,22 @@ void firmwareParser()
                                downstream(99, 3, "") + downstream(VIBRATE, 4, "bad") +
                                downstream(PAIR_RESET, 5, four) + downstream(PAIR_RESET, 5, pair) +
                                downstream(GAMEPAD_BRIGHTNESS, 8, four) +
-                               downstream(GAMEPAD_BRIGHTNESS, 9, "bad") + downstream(STREAM_END, 6, "");
+                               downstream(GAMEPAD_BRIGHTNESS, 9, "bad") +
+                               downstream(ANTENNA_SELECT, 10, four) +
+                               downstream(ANTENNA_SELECT, 11, "bad") + downstream(STREAM_END, 6, "");
     for (char byte : stream)
         record_feed(&parser, reinterpret_cast<const std::uint8_t*>(&byte), 1);
     const std::string cut = "TVU1c" + downstream(STREAM_END, 7, "");
     for (char byte : cut)
         record_feed(&parser, reinterpret_cast<const std::uint8_t*>(&byte), 1);
     const std::vector<std::uint8_t> expected{STREAM_END, VIBRATE,    PAIR_RESET,
-                                             GAMEPAD_BRIGHTNESS, STREAM_END, STREAM_END};
+                                             GAMEPAD_BRIGHTNESS, ANTENNA_SELECT,
+                                             STREAM_END, STREAM_END};
     CHECK(received.types == expected);
     const std::uint32_t payloadCrc = toffee_crc32(four.data(), four.size());
     const std::uint32_t pairCrc = toffee_crc32(pair.data(), pair.size());
-    const std::vector<std::uint32_t> expectedCrcs{0, payloadCrc, pairCrc, payloadCrc, 0, 0};
+    const std::vector<std::uint32_t> expectedCrcs{0,          payloadCrc, pairCrc, payloadCrc,
+                                                  payloadCrc, 0,          0};
     CHECK(received.crcs == expectedCrcs);
 }
 

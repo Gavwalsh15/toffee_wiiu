@@ -74,6 +74,7 @@ struct Feedback : RecoveryPolicy {
     };
     bool ready = false;
     int pairingCode = -1;
+    int antenna = -1; // ANTENNA_* (common/wire_limits.h), or -1 before the first STATE
     int profile = -1;
     qint64 completed = -1;
     quint64 boots = 0;
