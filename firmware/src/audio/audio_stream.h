@@ -10,7 +10,7 @@ extern "C" {
 
 void audio_stream_start(void);
 void audio_stream_set_active(bool active);
-void audio_stream_push(const uint8_t* block); // ADPCM_BLOCK_BYTES
+void audio_stream_push(const uint8_t* block); // ULAW_BLOCK_BYTES
 
 void audio_stream_vibrate(uint32_t duration_ms);
 
