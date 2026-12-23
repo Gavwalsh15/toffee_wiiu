@@ -136,6 +136,16 @@ file(GLOB_RECURSE TOFFEE_PC_CPP_FILES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
 )
 
+add_executable(dsu_motion_test EXCLUDE_FROM_ALL tests/dsu_motion_test.cpp)
+target_compile_options(dsu_motion_test PRIVATE ${TOFFEE_WARNINGS})
+target_link_options(dsu_motion_test PRIVATE -static)
+target_link_libraries(dsu_motion_test PRIVATE toffee_core)
+set_target_properties(dsu_motion_test PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME build_dsu_motion_test COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" --target dsu_motion_test)
+add_test(NAME dsu_motion COMMAND dsu_motion_test)
+set_tests_properties(dsu_motion PROPERTIES DEPENDS build_dsu_motion_test)
+add_dependencies(check dsu_motion_test)
+
 set(TOFFEE_CLANG_FORMAT_EXECUTABLE "" CACHE FILEPATH "Path to clang-format")
 if(NOT TOFFEE_CLANG_FORMAT_EXECUTABLE)
     find_program(TOFFEE_CLANG_FORMAT_EXECUTABLE NAMES clang-format)

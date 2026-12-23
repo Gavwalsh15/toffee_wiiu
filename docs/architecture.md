@@ -135,4 +135,6 @@ Change a record's meaning, and bump `BRIDGE_PROTOCOL_VERSION`.
 It covers the USB framing in both directions, the firmware's parser and the firmware's picture
 ring, with no Qt and no hardware. Streaming behaviour is checked on a bridge and GamePad.
 
+`dsu_motion_test.cpp` covers the motion a DSU client gets from an input report. It needs Qt.
+
 To build it, see [building.md](building.md).
