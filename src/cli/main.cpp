@@ -542,6 +542,8 @@ int runDsuDemo(QGuiApplication& app, const QStringList& arguments)
           << Qt::endl;
     if (dsu.status().startsWith("Could not"))
         return Failed;
+    QObject::connect(&input, &InputController::rumbleRequested, &app,
+                     [](int strength) { out() << "Rumble " << strength << Qt::endl; });
     SetConsoleCtrlHandler(onInterrupt, TRUE);
     quint32 sequence = 1;
     QElapsedTimer clock;

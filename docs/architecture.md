@@ -134,6 +134,6 @@ Change a record's meaning, and bump `BRIDGE_PROTOCOL_VERSION`.
 `.build.ps1 -Test` (or `cmake --build build/pc --target check`) runs the tests in `tests/`, with no
 hardware. `bridge_protocol_test.cpp` covers the USB framing in both directions, the firmware's parser
 and the firmware's picture ring, with no Qt. `dsu_test.cpp` covers what a DSU client gets from an
-input report. Streaming behaviour is checked on a bridge and GamePad.
+input report, and its rumble. Streaming behaviour is checked on a bridge and GamePad.
 
 To build it, see [building.md](building.md).

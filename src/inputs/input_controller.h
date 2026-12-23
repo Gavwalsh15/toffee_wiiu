@@ -88,6 +88,8 @@ class InputController : public QObject {
     bool report(quint32 sequence, const QByteArray& report);
     // A report as the bridge sends it, from the decoded values (for `toffee-cli dsu --simulate`).
     static QByteArray makeReport(quint32 buttons, const quint16 (&sticks)[4]);
+    // Rumbles the GamePad, 0 (off) to 255, until the next call.
+    void rumble(int strength) { emit rumbleRequested(strength); }
     void bridgeLost();
     void clear();
     void reset();

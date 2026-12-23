@@ -10,9 +10,12 @@
 namespace {
 constexpr quint16 ProtocolVersion = 1001;
 constexpr quint32 TypeVersion = 0x100000, TypePorts = 0x100001, TypePad = 0x100002;
+// Not in the original protocol, but documented at https://github.com/v1993/cemuhook-protocol
+constexpr quint32 TypeMotors = 0x110001, TypeRumble = 0x110002;
 constexpr int HeaderSize = 16;
 constexpr qint64 ClientTimeoutMs = 5000;
 constexpr qint64 MinSendIntervalUs = 2000;
+constexpr quint8 PadMac[6] = {0x54, 0x4F, 0x46, 0x46, 0x45, 0x45}; // "TOFFEE"
 
 using namespace gamepad;
 
@@ -76,6 +79,9 @@ DsuServer::DsuServer(QObject* parent) : QObject(parent)
     clock_.start();
     id_ = QRandomGenerator::global()->generate();
     connect(&socket_, &QUdpSocket::readyRead, this, &DsuServer::receive);
+    rumbleTimeout_.setSingleShot(true);
+    rumbleTimeout_.setInterval(int(ClientTimeoutMs));
+    connect(&rumbleTimeout_, &QTimer::timeout, this, [this] { setRumble(0); });
 }
 
 void DsuServer::setEnabled(bool value)
@@ -98,6 +104,7 @@ void DsuServer::setInput(InputController* input)
 {
     if (input == input_)
         return;
+    setRumble(0);
     if (input_)
         disconnect(input_, nullptr, this, nullptr);
     input_ = input;
@@ -110,6 +117,7 @@ void DsuServer::listen()
 {
     socket_.close();
     clients_.clear();
+    setRumble(0);
     error_.clear();
     if (enabled_ && !socket_.bind(QHostAddress::LocalHost, port_, QAbstractSocket::DontShareAddress))
         error_ = socket_.errorString();
@@ -185,7 +193,47 @@ void DsuServer::handle(const QByteArray& packet, const QHostAddress& from, quint
             clients_.append({from, port, now});
             emit changed();
         }
-    }
+    } else if (type == TypeMotors && packet.size() >= HeaderSize + 12)
+    {
+        const bool ours = namesPad(packet);
+        QByteArray info = ours ? slotInfo() : QByteArray(11, '\0');
+        if (!ours)
+            info[0] = packet[HeaderSize + 5];
+        info.append(char(ours && input_ && input_->active() ? 1 : 0)); // the GamePad has one motor
+        socket_.writeDatagram(frame(TypeMotors, info), from, port);
+    } else if (type == TypeRumble && packet.size() >= HeaderSize + 14)
+        handleRumble(packet);
+}
+
+// Whether a request that names a pad by slot, by MAC address or not at all means the GamePad.
+bool DsuServer::namesPad(const QByteArray& packet) const
+{
+    constexpr quint8 BySlot = 1, ByMac = 2;
+    const quint8 flags = quint8(packet[HeaderSize + 4]);
+    return !(flags & (BySlot | ByMac)) || ((flags & BySlot) && packet[HeaderSize + 5] == 0) ||
+           ((flags & ByMac) && std::memcmp(packet.constData() + HeaderSize + 6, PadMac, 6) == 0);
+}
+
+void DsuServer::handleRumble(const QByteArray& packet)
+{
+    const quint8 motor = quint8(packet[HeaderSize + 12]);
+    if (motor != 0 || !namesPad(packet) || !input_ || !input_->active())
+        return;
+    setRumble(quint8(packet[HeaderSize + 13]));
+}
+
+void DsuServer::setRumble(int strength)
+{
+    // Clients repeat their rumble while it lasts. One that goes quiet must not leave the motor on.
+    if (strength > 0)
+        rumbleTimeout_.start();
+    else
+        rumbleTimeout_.stop();
+    if (strength == rumble_)
+        return;
+    rumble_ = strength;
+    if (input_)
+        input_->rumble(strength);
 }
 
 void DsuServer::expire()
@@ -221,8 +269,7 @@ QByteArray DsuServer::slotInfo() const
     w.u8(connected ? 2 : 0); // 0 disconnected, 2 connected
     w.u8(connected ? 2 : 0); // full gyro
     w.u8(connected ? 2 : 0); // connection type
-    const quint8 mac[6] = {0x54, 0x4F, 0x46, 0x46, 0x45, 0x45}; // "TOFFEE"
-    for (const auto b : mac)
+    for (const auto b : PadMac)
         w.u8(connected ? b : 0);
     w.u8(connected ? batteryByte(*input_) : 0);
     return w.bytes;

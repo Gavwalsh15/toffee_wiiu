@@ -133,8 +133,12 @@ How the GamePad appears:
   report which axes.
 - The battery is the GamePad's own level: 6 is full, 5 high, 4 medium, and 3 or less low. Plugged
   in, it is charging or charged.
+- Clients can rumble it while streaming, with the protocol's unofficial
+  [rumble messages](https://github.com/v1993/cemuhook-protocol#unofficial-rumble-controller-motor).
+  It has one motor, which is either on or off, so the strength becomes how often it is switched on.
+  Rumble stops 5 seconds after the client last asked for it.
 - Stick positions are sent without Toffee's local dead zone. The DSU client can apply its own dead
   zone and calibration to the raw stick range.
 
 `toffee-cli dsu --simulate` serves a fake controller (circling left stick, face buttons pressed in
-turn) for trying a client's setup without a GamePad.
+turn) for trying a client's setup without a GamePad. It prints the rumble it receives.

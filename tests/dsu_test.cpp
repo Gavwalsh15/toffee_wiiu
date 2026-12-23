@@ -10,8 +10,8 @@
 #include <vector>
 
 namespace {
-constexpr quint32 TypePad = 0x100002;
-constexpr int BatteryOffset = 30, PadPacketSize = 100;
+constexpr quint32 TypePad = 0x100002, TypeMotors = 0x110001, TypeRumble = 0x110002;
+constexpr int BatteryOffset = 30, MotorsOffset = 31, PadPacketSize = 100;
 constexpr int PowerStatus = 4, RawBattery = 5, Volume = 14, BatteryLevel = 73;
 
 bool waitFor(const std::function<bool()>& done, int timeoutMs = 2000)
@@ -52,6 +52,8 @@ class Session {
         server.setInput(&input);
         server.setPort(port_);
         server.setEnabled(true);
+        QObject::connect(&input, &InputController::rumbleRequested,
+                         [this](int strength) { rumbles.push_back(strength); });
         request(TypePad);
         CHECK(waitFor([&] { return server.clients() == 1; }));
     }
@@ -69,6 +71,10 @@ class Session {
         qToLittleEndian(type, packet.data() + 16);
         qToLittleEndian(toffee_crc32(packet.constData(), size_t(packet.size())), packet.data() + 8);
         client_.writeDatagram(packet, QHostAddress::LocalHost, port_);
+    }
+    void rumble(int strength, int motor = 0, quint8 slot = 0)
+    {
+        request(TypeRumble, QByteArray(1, char(motor)) + QByteArray(1, char(strength)), slot);
     }
     // The next answer of this type, or nothing.
     QByteArray answer(quint32 type)
@@ -90,6 +96,7 @@ class Session {
     }
     InputController input;
     DsuServer server;
+    std::vector<int> rumbles;
 
   private:
     QUdpSocket client_;
@@ -172,6 +179,49 @@ void powerButtonIsReportedOnce()
     input.bridgeLost();
     CHECK((events == std::vector<bool>{true, false, true, false}));
 }
+
+void clientsCanRumble()
+{
+    Session session;
+    session.request(TypeMotors);
+    QByteArray motors = session.answer(TypeMotors);
+    CHECK(motors.size() == 32 && motors[MotorsOffset] == 0); // no GamePad yet
+
+    session.rumble(200);
+    session.request(TypeMotors);
+    session.answer(TypeMotors); // the rumble request before it has been handled
+    CHECK(session.rumbles.empty());
+
+    session.report(restingReport());
+    session.request(TypeMotors);
+    motors = session.answer(TypeMotors);
+    CHECK(motors.size() == 32 && motors[MotorsOffset] == 1);
+
+    session.rumble(200);
+    session.rumble(200);
+    session.rumble(90, 1);    // a motor the GamePad does not have
+    session.rumble(90, 0, 1); // another pad
+    session.rumble(0);
+    CHECK(waitFor([&] { return session.rumbles.size() >= 2; }));
+    CHECK((session.rumbles == std::vector<int>{200, 0}));
+}
+
+void rumbleStopsWithTheClient()
+{
+    Session session;
+    session.report(restingReport());
+    session.rumble(200);
+    CHECK(waitFor([&] { return session.rumbles.size() == 1; }));
+    session.server.setEnabled(false);
+    CHECK((session.rumbles == std::vector<int>{200, 0}));
+
+    Session silent;
+    silent.server.setRumbleTimeout(50);
+    silent.report(restingReport());
+    silent.rumble(200);
+    CHECK(waitFor([&] { return silent.rumbles.size() == 2; }));
+    CHECK((silent.rumbles == std::vector<int>{200, 0}));
+}
 } // namespace
 
 int main(int argc, char** argv)
@@ -180,6 +230,8 @@ int main(int argc, char** argv)
     batteryReachesTheClient();
     reportCarriesPowerAndVolume();
     powerButtonIsReportedOnce();
+    clientsCanRumble();
+    rumbleStopsWithTheClient();
     if (test::failures)
     {
         std::fprintf(stderr, "%d check(s) failed\n", test::failures);
