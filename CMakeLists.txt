@@ -120,8 +120,16 @@ set_target_properties(protocol_test PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC O
 add_test(NAME build_protocol_test COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" --target protocol_test)
 add_test(NAME protocol COMMAND protocol_test)
 set_tests_properties(protocol PROPERTIES DEPENDS build_protocol_test)
-add_custom_target(check COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure DEPENDS protocol_test
-                  COMMENT "Running the host test" VERBATIM)
+add_executable(dsu_test EXCLUDE_FROM_ALL tests/dsu_test.cpp)
+target_compile_options(dsu_test PRIVATE ${TOFFEE_WARNINGS})
+target_link_options(dsu_test PRIVATE -static)
+target_link_libraries(dsu_test PRIVATE toffee_core)
+set_target_properties(dsu_test PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME build_dsu_test COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" --target dsu_test)
+add_test(NAME dsu COMMAND dsu_test)
+set_tests_properties(dsu PROPERTIES DEPENDS build_dsu_test)
+add_custom_target(check COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure DEPENDS protocol_test dsu_test
+                  COMMENT "Running the host tests" VERBATIM)
 
 file(GLOB_RECURSE TOFFEE_CPP_FILES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"

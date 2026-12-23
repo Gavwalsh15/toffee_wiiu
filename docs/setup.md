@@ -120,8 +120,8 @@ option on, then plug the other controller back in.
 
 ### Touch, motion and emulators
 
-The **Inputs** page shows buttons, sticks, touch and motion live, sets the stick dead zone, and has
-a **Rumble** test. **Use the GamePad touchscreen on the PC** makes touch drive the mouse, or real
+The **Inputs** page shows buttons, sticks, touch and motion live, along with the battery, the power
+button and the volume slider. It sets the stick dead zone and has a **Rumble** test. **Use the GamePad touchscreen on the PC** makes touch drive the mouse, or real
 Windows touch input.
 
 | Motion reading | Axes |

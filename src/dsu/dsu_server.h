@@ -3,6 +3,7 @@
 #include <QHostAddress>
 #include <QList>
 #include <QObject>
+#include <QTimer>
 #include <QUdpSocket>
 #include "inputs/input_controller.h"
 
@@ -22,6 +23,8 @@ class DsuServer : public QObject {
     quint16 port() const { return port_; }
     void setPort(quint16 port);
     int clients() const { return clients_.size(); }
+    // How long a client's rumble lasts if it does not ask again.
+    void setRumbleTimeout(int milliseconds) { rumbleTimeout_.setInterval(milliseconds); }
     QString status() const;
 
   signals:
@@ -36,6 +39,9 @@ class DsuServer : public QObject {
     void listen();
     void receive();
     void handle(const QByteArray& packet, const QHostAddress& from, quint16 port);
+    void handleRumble(const QByteArray& packet);
+    void setRumble(int strength);
+    bool namesPad(const QByteArray& packet) const;
     void sendPad();
     QByteArray frame(quint32 type, const QByteArray& payload) const;
     QByteArray slotInfo() const;
@@ -51,6 +57,8 @@ class DsuServer : public QObject {
     quint32 id_ = 0, packetNumber_ = 0;
     quint16 port_ = DefaultPort;
     bool enabled_ = false;
+    QTimer rumbleTimeout_;
+    int rumble_ = 0;
     int touchId_ = 0;
     bool wasTouching_ = false;
     QString error_;

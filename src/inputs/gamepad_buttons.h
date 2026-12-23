@@ -8,6 +8,12 @@ constexpr quint32 L = 0x20, R = 0x10, ZL = 0x80, ZR = 0x40;
 constexpr quint32 L3 = 0x800000, R3 = 0x400000;
 constexpr quint32 Plus = 0x8, Minus = 0x4, Home = 0x2, Tv = 0x200000;
 
+// The report's power byte.
+constexpr quint8 PowerPluggedIn = 0x01, PowerButton = 0x02, PowerHeadphones = 0x20,
+                 PowerCharging = 0x40;
+// The highest battery level the GamePad reports.
+constexpr int BatteryFull = 6;
+
 struct Control {
     const char* name;
     quint32 mask;

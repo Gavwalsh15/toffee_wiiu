@@ -90,6 +90,16 @@ void emitEvent(bool json, const QString& event, const QString& text, const QJson
     out() << QJsonDocument(object).toJson(QJsonDocument::Compact) << Qt::endl;
 }
 
+// What the GamePad says about its power and sound, while it is on.
+QJsonObject powerFields(const InputController& input)
+{
+    if (!input.active())
+        return {};
+    return {{"battery", input.batteryLevel()},  {"batteryRaw", input.batteryRaw()},
+            {"pluggedIn", input.pluggedIn()},   {"charging", input.charging()},
+            {"headphones", input.headphones()}, {"volume", input.volume()}};
+}
+
 void reportPairing(const StreamController& stream, bool json, int& shown)
 {
     const int code = stream.pairingCodeValue();
@@ -457,11 +467,13 @@ int runSession(QGuiApplication& app, const QStringList& arguments, const QString
     QObject::connect(&report, &QTimer::timeout, &app, [&] {
         const QString line = stream.status() + (stream.streaming() ? " | " + stream.metrics() : "");
         if (json)
-            emitEvent(true, "status", line,
-                      {{"streaming", stream.streaming()},
-                       {"ready", stream.ready()},
-                       {"dsuClients", dsu.clients()}});
-        else if (line != lastStatus || stream.streaming())
+        {
+            QJsonObject fields = powerFields(*stream.input());
+            fields["streaming"] = stream.streaming();
+            fields["ready"] = stream.ready();
+            fields["dsuClients"] = dsu.clients();
+            emitEvent(true, "status", line, fields);
+        } else if (line != lastStatus || stream.streaming())
             out() << line << Qt::endl;
         lastStatus = line;
         if (!stream.error().isEmpty())
@@ -469,6 +481,10 @@ int runSession(QGuiApplication& app, const QStringList& arguments, const QString
     });
     report.start();
 
+    QObject::connect(stream.input(), &InputController::powerButtonChanged, &app, [&](bool pressed) {
+        emitEvent(json, "powerButton", pressed ? "Power button pressed" : "Power button released",
+                  {{"pressed", pressed}});
+    });
     if (command == "input")
     {
         QObject::connect(stream.input(), &InputController::changed, &app, [&] {
@@ -489,15 +505,17 @@ int runSession(QGuiApplication& app, const QStringList& arguments, const QString
                                      .arg(input->touchX())
                                      .arg(input->touchY());
             if (json)
-                emitEvent(true, "input", line,
-                          {{"buttons", qint64(input->buttons())},
-                           {"axes", QJsonArray::fromVariantList(axes)},
-                           {"accel", QJsonArray::fromVariantList(input->accel())},
-                           {"gyro", QJsonArray::fromVariantList(input->gyro())},
-                           {"touch", input->touchActive()},
-                           {"touchX", input->touchX()},
-                           {"touchY", input->touchY()}});
-            else
+            {
+                QJsonObject fields = powerFields(*input);
+                fields["buttons"] = qint64(input->buttons());
+                fields["axes"] = QJsonArray::fromVariantList(axes);
+                fields["accel"] = QJsonArray::fromVariantList(input->accel());
+                fields["gyro"] = QJsonArray::fromVariantList(input->gyro());
+                fields["touch"] = input->touchActive();
+                fields["touchX"] = input->touchX();
+                fields["touchY"] = input->touchY();
+                emitEvent(true, "input", line, fields);
+            } else
                 out() << line << Qt::endl;
         });
     }
@@ -524,6 +542,8 @@ int runDsuDemo(QGuiApplication& app, const QStringList& arguments)
           << Qt::endl;
     if (dsu.status().startsWith("Could not"))
         return Failed;
+    QObject::connect(&input, &InputController::rumbleRequested, &app,
+                     [](int strength) { out() << "Rumble " << strength << Qt::endl; });
     SetConsoleCtrlHandler(onInterrupt, TRUE);
     quint32 sequence = 1;
     QElapsedTimer clock;
