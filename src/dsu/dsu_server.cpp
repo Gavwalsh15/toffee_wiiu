@@ -55,6 +55,20 @@ quint8 stickByte(const QVariantList& rawAxes, int index)
         (std::clamp(raw, StickMin, StickMax) - StickCentre) / StickHalfRange;
     return quint8(std::lround(128.0 + std::clamp(value, -1.0, 1.0) * 127.0));
 }
+
+quint8 batteryByte(const InputController& input)
+{
+    constexpr quint8 NotApplicable = 0x00, Low = 0x02, Charging = 0xEE, Charged = 0xEF;
+    if (input.charging())
+        return Charging;
+    const int level = input.batteryLevel();
+    if (level == 0)
+        return NotApplicable;
+    if (input.pluggedIn() && level >= BatteryFull)
+        return Charged;
+    // Never "dying": Lichii, for one, tells the game that the battery is empty then.
+    return quint8(std::max<int>(Low, level - 1));
+}
 } // namespace
 
 DsuServer::DsuServer(QObject* parent) : QObject(parent)
@@ -210,7 +224,7 @@ QByteArray DsuServer::slotInfo() const
     const quint8 mac[6] = {0x54, 0x4F, 0x46, 0x46, 0x45, 0x45}; // "TOFFEE"
     for (const auto b : mac)
         w.u8(connected ? b : 0);
-    w.u8(connected ? 5 : 0); // battery: full
+    w.u8(connected ? batteryByte(*input_) : 0);
     return w.bytes;
 }
 

@@ -21,6 +21,12 @@ class InputController : public QObject {
     Q_PROPERTY(bool touchAsMouse READ touchAsMouse WRITE setTouchAsMouse NOTIFY changed)
     Q_PROPERTY(bool realTouch READ realTouch WRITE setRealTouch NOTIFY changed)
     Q_PROPERTY(QRect touchArea READ touchArea WRITE setTouchArea NOTIFY changed)
+    Q_PROPERTY(int batteryLevel READ batteryLevel NOTIFY changed)
+    Q_PROPERTY(bool pluggedIn READ pluggedIn NOTIFY changed)
+    Q_PROPERTY(bool charging READ charging NOTIFY changed)
+    Q_PROPERTY(bool headphones READ headphones NOTIFY changed)
+    Q_PROPERTY(bool powerButton READ powerButton NOTIFY changed)
+    Q_PROPERTY(int volume READ volume NOTIFY changed)
     Q_PROPERTY(quint64 reports READ reports NOTIFY changed)
     Q_PROPERTY(double deadZone READ deadZone WRITE setDeadZone NOTIFY changed)
     Q_PROPERTY(bool virtualPad READ virtualPad WRITE setVirtualPad NOTIFY changed)
@@ -49,6 +55,16 @@ class InputController : public QObject {
     bool touchActive() const { return touchActive_; }
     int touchX() const { return touchX_; }
     int touchY() const { return touchY_; }
+    // 1 (nearly empty) to 6 (full), or 0 if unknown: the GamePad gives no level while it charges.
+    int batteryLevel() const { return batteryLevel_; }
+    // The report's battery byte as it is. Its scale is not documented.
+    int batteryRaw() const { return batteryRaw_; }
+    bool pluggedIn() const { return power_ & gamepad::PowerPluggedIn; }
+    bool charging() const { return power_ & gamepad::PowerCharging; }
+    bool headphones() const { return power_ & gamepad::PowerHeadphones; }
+    bool powerButton() const { return powerButton_; }
+    // The volume slider, 0 to 255.
+    int volume() const { return volume_; }
     bool touchAsMouse() const { return touchAsMouse_; }
     quint64 reports() const { return reports_; }
     double deadZone() const { return deadZone_; }
@@ -77,11 +93,14 @@ class InputController : public QObject {
     void reset();
   signals:
     void changed();
+    void powerButtonChanged(bool pressed);
     void rumbleRequested(int strength);
     void brightnessStepRequested(int step);
 
   private:
     void expire();
+    void updatePower(const QByteArray& report);
+    void setPowerButton(bool pressed);
     void updateMouse(bool touchActive);
     bool active_ = false, haveSequence_ = false;
     bool touchActive_ = false;
@@ -94,6 +113,10 @@ class InputController : public QObject {
                        gamepad::StickCentre};
     int touchX_ = 0, touchY_ = 0;
     int accel_[3] = {0, 0, 0}, gyro_[3] = {0, 0, 0};
+    quint8 power_ = 0, batteryRaw_ = 0, volume_ = 0;
+    int batteryLevel_ = 0;
+    bool powerButton_ = false;
+    bool powerButtonSeenUp_ = false; // it can still be held from switching the GamePad on
     quint64 reports_ = 0;
     double deadZone_ = 0.1;
     QElapsedTimer lastReport_;
