@@ -40,6 +40,9 @@ class ToffeeEncoder {
 
   public:
     static constexpr const char* DefaultPreset = "veryfast";
+    // USB carries some 700 KB a second and no sound while a picture is on its way. A larger picture
+    // takes longer than the sound lasts that the bridge has in store.
+    static constexpr size_t MaxSuddenBytes = 32 * 1024;
     struct Metrics {
         int64_t x264_us = 0;
     };
@@ -125,8 +128,8 @@ class ToffeeEncoder {
             total += frame.size[c];
             oversized |= frame.size[c] > MAX_CHUNK_SIZE;
         }
-        // A sudden full-screen change at a low QP can outgrow a record
-        if (!idr && (oversized || total > MAX_USB_PAYLOAD))
+        // A sudden full-screen change at a low QP can outgrow a record, or hold up the sound
+        if (!idr && (oversized || total > MaxSuddenBytes))
             return encode(pixels, true, 0, metrics);
         record.push_back(frame.idr);
         u32(DRH_CHUNK_COUNT);
