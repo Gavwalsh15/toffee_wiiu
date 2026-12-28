@@ -2,6 +2,7 @@ idf_component_register(
     SRCS "../src/main.cpp" "../src/app/application.cpp"
         "../src/gamepad/input_forwarder.cpp" "../src/audio/audio_stream.cpp"
         "../src/network/connection.cpp" "../src/network/wifi_setup.cpp"
+        "../src/network/antenna.cpp"
         "../src/network/pairing_ap.cpp" "../src/gamepad/gamepad_runtime.cpp"
         "../src/transport/usb_stream.cpp" "../src/transport/bridge_link.cpp" "../src/video/video_stream.cpp"
         "../src/transport/cpu_profile.cpp"

@@ -37,6 +37,17 @@ ScrollView {
                 }
             }
             FormRow {
+                visible: page.stream.antenna > 0
+                title: "Bridge antenna"
+                description: "Choose External only with an antenna on the board's IPEX connector. The bridge restarts to switch, which ends a stream, and keeps this setting."
+                SelectBox {
+                    Accessible.name: "Bridge antenna"
+                    model: ["Onboard", "External (IPEX)"] // ANTENNA_ONBOARD, ANTENNA_EXTERNAL
+                    currentIndex: page.stream.antenna === 2 ? 1 : 0
+                    onActivated: page.stream.selectAntenna(currentIndex + 1)
+                }
+            }
+            FormRow {
                 title: "Audio source"
                 description: "Choose which Windows playback device Toffee sends to the GamePad."
                 SelectBox {

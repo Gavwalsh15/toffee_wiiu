@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/ima_adpcm.h"
+#include "common/ulaw.h"
 #include "common/wire_limits.h"
 #include <stdbool.h>
 #include <stddef.h>
@@ -82,14 +82,15 @@ static inline void record_feed(record_parser_t* p, const uint8_t* bytes, size_t 
         p->sequence = record_u32(p->header + 8);
         p->length = record_u32(p->header + 12);
         p->expected_crc = record_u32(p->header + 16);
-        if (p->type < STREAM_BEGIN || p->type > GAMEPAD_BRIGHTNESS ||
+        if (p->type < STREAM_BEGIN || p->type > ANTENNA_SELECT ||
             (p->type > STREAM_END && p->type < VIBRATE) || p->header[5] || p->header[6] ||
             p->header[7] || p->length > MAX_USB_PAYLOAD ||
             (p->type == STREAM_BEGIN && p->length != 32) ||
             (p->type == VIBRATE && p->length != 4) ||
             (p->type == GAMEPAD_BRIGHTNESS && p->length != 4) ||
+            (p->type == ANTENNA_SELECT && p->length != 4) ||
             (p->type == PAIR_RESET && p->length != PAIR_RESET_BYTES) ||
-            (p->type == AUDIO_DATA_ADPCM && p->length != ADPCM_BLOCK_BYTES) ||
+            (p->type == AUDIO_DATA_ULAW && p->length != ULAW_BLOCK_BYTES) ||
             (p->type == VIDEO_FRAME && p->length < DRH_RECORD_OVERHEAD) ||
             (p->type == STREAM_END && p->length != 0))
         {

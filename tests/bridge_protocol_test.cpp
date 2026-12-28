@@ -1,11 +1,13 @@
 #include "check.h"
 #include "common/bridge_record.h"
+#include "common/ulaw.h"
 #include "common/wire_limits.h"
 #include "picture_ring.h"   // firmware/src/transport
 #include "record_parser.h" // firmware/src/transport
 #include "stream/bridge_decoder.h"
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 
 namespace {
@@ -168,18 +170,22 @@ void firmwareParser()
                                downstream(99, 3, "") + downstream(VIBRATE, 4, "bad") +
                                downstream(PAIR_RESET, 5, four) + downstream(PAIR_RESET, 5, pair) +
                                downstream(GAMEPAD_BRIGHTNESS, 8, four) +
-                               downstream(GAMEPAD_BRIGHTNESS, 9, "bad") + downstream(STREAM_END, 6, "");
+                               downstream(GAMEPAD_BRIGHTNESS, 9, "bad") +
+                               downstream(ANTENNA_SELECT, 10, four) +
+                               downstream(ANTENNA_SELECT, 11, "bad") + downstream(STREAM_END, 6, "");
     for (char byte : stream)
         record_feed(&parser, reinterpret_cast<const std::uint8_t*>(&byte), 1);
     const std::string cut = "TVU1c" + downstream(STREAM_END, 7, "");
     for (char byte : cut)
         record_feed(&parser, reinterpret_cast<const std::uint8_t*>(&byte), 1);
     const std::vector<std::uint8_t> expected{STREAM_END, VIBRATE,    PAIR_RESET,
-                                             GAMEPAD_BRIGHTNESS, STREAM_END, STREAM_END};
+                                             GAMEPAD_BRIGHTNESS, ANTENNA_SELECT,
+                                             STREAM_END, STREAM_END};
     CHECK(received.types == expected);
     const std::uint32_t payloadCrc = toffee_crc32(four.data(), four.size());
     const std::uint32_t pairCrc = toffee_crc32(pair.data(), pair.size());
-    const std::vector<std::uint32_t> expectedCrcs{0, payloadCrc, pairCrc, payloadCrc, 0, 0};
+    const std::vector<std::uint32_t> expectedCrcs{0,          payloadCrc, pairCrc, payloadCrc,
+                                                  payloadCrc, 0,          0};
     CHECK(received.crcs == expectedCrcs);
 }
 
@@ -207,6 +213,33 @@ void pictureRing()
         CHECK(picture_ring_place(&ring, 10) == long(10 * i));
     CHECK(picture_ring_place(&ring, 1) == -1);
 }
+
+void audioCoding()
+{
+    CHECK(ulaw_encode(0) == 0xff && ulaw_decode(0xff) == 0);
+    CHECK(ulaw_encode(1000) == 0xce && ulaw_encode(-1000) == 0x4e); // as in G.711
+    CHECK(ulaw_encode(32767) == 0x80 && ulaw_decode(0x80) == 32124);
+    CHECK(ulaw_encode(-32768) == 0x00 && ulaw_decode(0x00) == -32124);
+
+    // The error stays within 1/32 of the sample, or 4 for quiet ones.
+    int outside = 0;
+    for (int sample = -32768; sample <= 32767; ++sample)
+        outside += std::abs(ulaw_decode(ulaw_encode(std::int16_t(sample))) - sample) * 32 >
+                   std::abs(sample) + 132;
+    CHECK(outside == 0);
+
+    // A block keeps the order of samples and channels.
+    std::uint8_t pcm[AUDIO_CHUNK_BYTES], coded[ULAW_BLOCK_BYTES], decoded[AUDIO_CHUNK_BYTES];
+    for (std::size_t i = 0; i < ULAW_BLOCK_BYTES; ++i)
+    {
+        const auto sample = std::uint16_t(ulaw_decode(std::uint8_t(i)));
+        pcm[2 * i] = std::uint8_t(sample);
+        pcm[2 * i + 1] = std::uint8_t(sample >> 8);
+    }
+    ulaw_encode_block(pcm, coded);
+    ulaw_decode_block(coded, decoded);
+    CHECK(std::equal(pcm, pcm + sizeof(pcm), decoded));
+}
 } // namespace
 
 int main()
@@ -221,6 +254,7 @@ int main()
     impossibleHeadersAreText();
     firmwareParser();
     pictureRing();
+    audioCoding();
     if (test::failures)
     {
         std::fprintf(stderr, "%d check(s) failed\n", test::failures);

@@ -40,6 +40,7 @@ class SerialWriteQueue : public QObject {
     QIODevice& device_;
     QByteArray pending_;
     QList<qsizetype> ends_;
+    qsizetype urgentEnd_ = 0; // where the last urgent record in pending_ ends, 0 without one
     bool headStarts_ = true; // pending_ begins with a record nothing of which was written
     qsizetype offset_ = 0;
     QString error_;

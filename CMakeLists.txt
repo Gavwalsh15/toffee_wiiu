@@ -129,6 +129,15 @@ add_test(NAME build_dsu_test COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_
 add_test(NAME dsu COMMAND dsu_test)
 set_tests_properties(dsu PROPERTIES DEPENDS build_dsu_test)
 add_custom_target(check COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure DEPENDS protocol_test dsu_test
+add_executable(write_queue_test EXCLUDE_FROM_ALL tests/write_queue_test.cpp)
+target_compile_options(write_queue_test PRIVATE ${TOFFEE_WARNINGS})
+target_link_options(write_queue_test PRIVATE -static)
+target_link_libraries(write_queue_test PRIVATE toffee_core)
+set_target_properties(write_queue_test PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME build_write_queue_test COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" --target write_queue_test)
+add_test(NAME write_queue COMMAND write_queue_test)
+set_tests_properties(write_queue PROPERTIES DEPENDS build_write_queue_test)
+add_custom_target(check COMMAND ${CMAKE_CTEST_COMMAND} --output-on-failure DEPENDS protocol_test write_queue_test
                   COMMENT "Running the host tests" VERBATIM)
 
 file(GLOB_RECURSE TOFFEE_CPP_FILES CONFIGURE_DEPENDS
@@ -143,6 +152,16 @@ file(GLOB_RECURSE TOFFEE_CPP_FILES CONFIGURE_DEPENDS
 file(GLOB_RECURSE TOFFEE_PC_CPP_FILES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
 )
+
+add_executable(dsu_motion_test EXCLUDE_FROM_ALL tests/dsu_motion_test.cpp)
+target_compile_options(dsu_motion_test PRIVATE ${TOFFEE_WARNINGS})
+target_link_options(dsu_motion_test PRIVATE -static)
+target_link_libraries(dsu_motion_test PRIVATE toffee_core)
+set_target_properties(dsu_motion_test PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME build_dsu_motion_test COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" --target dsu_motion_test)
+add_test(NAME dsu_motion COMMAND dsu_motion_test)
+set_tests_properties(dsu_motion PROPERTIES DEPENDS build_dsu_motion_test)
+add_dependencies(check dsu_motion_test)
 
 set(TOFFEE_CLANG_FORMAT_EXECUTABLE "" CACHE FILEPATH "Path to clang-format")
 if(NOT TOFFEE_CLANG_FORMAT_EXECUTABLE)
