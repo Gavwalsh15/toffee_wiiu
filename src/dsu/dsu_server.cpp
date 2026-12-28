@@ -248,12 +248,16 @@ QByteArray DsuServer::padData()
     for (int i = 0; i < 6; ++i)
         w.u8(0); // second touch: unused
     w.u64(quint64(clock_.nsecsElapsed() / 1000));
+    // The GamePad's sensors do not share the axes of a DSU pad. This order was measured on a
+    // GamePad and checked in a game in Lichii; flat with the screen up reads -1 g on y.
     const auto accel = input_->accel();
-    w.f32(float(accel.value(0).toDouble()));
-    w.f32(float(-accel.value(2).toDouble()));
-    w.f32(float(accel.value(1).toDouble()));
-    for (const auto& value : input_->gyro())
-        w.f32(float(value.toDouble()));
+    w.f32(float(accel.value(1).toDouble()));  // x
+    w.f32(float(accel.value(2).toDouble()));  // y
+    w.f32(float(-accel.value(0).toDouble())); // z
+    const auto gyro = input_->gyro();
+    w.f32(float(gyro.value(1).toDouble()));  // pitch
+    w.f32(float(-gyro.value(2).toDouble())); // yaw
+    w.f32(float(-gyro.value(0).toDouble())); // roll
     return w.bytes;
 }
 

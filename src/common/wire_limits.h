@@ -15,7 +15,7 @@ enum {
     VIDEO_FRAME = 2,
     STREAM_END = 3,
     VIBRATE = 6,          // u32 LE duration in ms
-    AUDIO_DATA_ADPCM = 7,
+    AUDIO_DATA_ULAW = 7,
     PAIR_RESET = 8,
     GAMEPAD_BRIGHTNESS = 9,
     ANTENNA_SELECT = 10,  // u32 LE, ANTENNA_ONBOARD or ANTENNA_EXTERNAL

@@ -91,7 +91,7 @@ static void release_slot(record_slot_t* slot)
 }
 
 /* Audio records are small and consumed immediately, so they bypass the picture slots. */
-static uint8_t audio_payload[ADPCM_BLOCK_BYTES];
+static uint8_t audio_payload[ULAW_BLOCK_BYTES];
 static bool receiving_audio;
 static uint8_t receiving_audio_type;
 static uint32_t receiving_audio_length;
@@ -99,8 +99,8 @@ static uint32_t receiving_audio_length;
 static uint8_t* reserve_record(void* unused, uint8_t type, uint32_t sequence, uint32_t length)
 {
     (void)unused;
-    receiving_audio = type == AUDIO_DATA_ADPCM || type == VIBRATE || type == PAIR_RESET ||
-                      type == GAMEPAD_BRIGHTNESS || type == ANTENNA_SELECT;
+    receiving_audio = type == AUDIO_DATA_ULAW || type == VIBRATE || type == PAIR_RESET ||
+                      type == GAMEPAD_BRIGHTNESS;
     if (receiving_audio)
     {
         receiving_audio_type = type;
@@ -165,11 +165,7 @@ static void finish_record(void* unused, uint32_t expected_crc)
         else if (receiving_audio_type == ANTENNA_SELECT)
             antenna_select(record_u32(audio_payload));
         else
-        {
-            static uint8_t pcm[AUDIO_CHUNK_BYTES];
-            if (adpcm_decode_block(audio_payload, pcm))
-                audio_stream_push(pcm, sizeof(pcm));
-        }
+            audio_stream_push(audio_payload);
         return;
     }
     record_slot_t* slot = receiving;
