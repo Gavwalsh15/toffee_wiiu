@@ -131,8 +131,9 @@ Change a record's meaning, and bump `BRIDGE_PROTOCOL_VERSION`.
 
 ## Tests
 
-`.build.ps1 -Test` (or `cmake --build build/pc --target check`) runs `tests/bridge_protocol_test.cpp`.
-It covers the USB framing in both directions, the firmware's parser and the firmware's picture
-ring, with no Qt and no hardware. Streaming behaviour is checked on a bridge and GamePad.
+`.build.ps1 -Test` (or `cmake --build build/pc --target check`) runs the tests in `tests/`, with no
+hardware. `bridge_protocol_test.cpp` covers the USB framing in both directions, the firmware's parser
+and the firmware's picture ring, with no Qt. `write_queue_test.cpp` covers the order in which audio and
+pictures leave the PC. Streaming behaviour is checked on a bridge and GamePad.
 
 To build it, see [building.md](building.md).
