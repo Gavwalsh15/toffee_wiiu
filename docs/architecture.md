@@ -136,4 +136,6 @@ hardware. `bridge_protocol_test.cpp` covers the USB framing in both directions, 
 the firmware's picture ring and the audio coding, with no Qt. `write_queue_test.cpp` covers the order
 in which audio and pictures leave the PC. Streaming behaviour is checked on a bridge and GamePad.
 
+`dsu_motion_test.cpp` covers the motion a DSU client gets from an input report. It needs Qt.
+
 To build it, see [building.md](building.md).

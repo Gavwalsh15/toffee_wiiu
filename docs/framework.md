@@ -114,12 +114,12 @@ How the GamePad appears:
 - Face buttons follow their position: right is Circle, bottom is Cross, top is Triangle, left is
   Square. ZL and ZR are L2 and R2; `+` is Options and `-` is Share.
 - The touch screen is scaled to a DualShock 4 touch pad.
-- Accelerometer values are in g and the gyro in degrees per second. The accelerometer follows a
-  DualShock 4, as DSU clients expect: x to the right, y out of the screen and z towards the bottom
-  edge, so a GamePad lying flat reads +1 g on y. (Elsewhere in Toffee, `toffee-cli input` and the
-  Inputs page show the GamePad's own order, where flat reads -1 on z.) The gyro is pitch, yaw and
-  roll as the GamePad reports them. If tilting it moves the view the wrong way in a client, please
-  report which axes.
+- Accelerometer values are in g and the gyro in degrees per second, both turned from the GamePad's
+  own order to the one Lichii reads from a DSU server: lying flat with the screen up reads -1 g on y,
+  standing upright +1 g on z and standing on the right edge +1 g on x. Tilting the top edge towards
+  you is positive pitch, turning clockwise like a steering wheel positive yaw, and turning an upright
+  GamePad to the right negative roll. (Elsewhere in Toffee, `toffee-cli input` and the Inputs page
+  show the GamePad's own order, where flat reads -1 on z.)
 - Stick positions are sent without Toffee's local dead zone. The DSU client can apply its own dead
   zone and calibration to the raw stick range.
 
