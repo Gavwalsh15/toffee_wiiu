@@ -125,7 +125,10 @@ length and a CRC-32 of the payload.
   the firmware's log text on the same USB stream. The bridge sends hello and state every second,
   so the PC learns the firmware's protocol version and whether the GamePad is ready without
   asking, and an app that finds no hello (an older firmware) tells the user to flash the new one.
-  A record that is damaged is skipped without losing the ones after it.
+  A record that is damaged is skipped without losing the ones after it. State also carries the
+  antenna in use; it is 0 from a bridge that cannot switch, and the PC then sends no antenna record.
+  A bridge that gets one saves the choice and restarts, because switching while Wi-Fi transmits can
+  stall every send.
 
 Change a record's meaning, and bump `BRIDGE_PROTOCOL_VERSION`.
 

@@ -5,6 +5,7 @@
 #include "bridge_link.h"
 #include "audio/audio_stream.h"
 #include "gamepad/gamepad_runtime.h"
+#include "network/antenna.h"
 #include "network/connection.h"
 #include "diagnostics/memory_diagnostics.h"
 #include "common/bridge_record.h"
@@ -161,6 +162,8 @@ static void finish_record(void* unused, uint32_t expected_crc)
             audio_stream_vibrate(record_u32(audio_payload));
         else if (receiving_audio_type == GAMEPAD_BRIGHTNESS)
             runtime_set_gamepad_brightness(record_u32(audio_payload));
+        else if (receiving_audio_type == ANTENNA_SELECT)
+            antenna_select(record_u32(audio_payload));
         else
             audio_stream_push(audio_payload);
         return;

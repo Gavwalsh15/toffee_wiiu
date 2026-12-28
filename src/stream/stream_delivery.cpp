@@ -24,6 +24,7 @@ void StreamController::bridgeLost()
 void StreamController::bridgeUpdated(bool wasReady)
 {
     sendGamepadBrightness();
+    sendAntenna();
     const auto lastRx = link_.lastReceived();
     if (session_.active() && link_.feedback().completed >= qint64(sequence_))
     {
@@ -65,9 +66,11 @@ void StreamController::bridgeUpdated(bool wasReady)
         updateIdleStatus();
     }
     if (statusBeforeReport_ != status_ || wasReady != link_.feedback().ready ||
-        pairingBeforeReport_ != link_.feedback().pairingCode)
+        pairingBeforeReport_ != link_.feedback().pairingCode ||
+        antennaBeforeReport_ != link_.feedback().antenna)
         emit changed();
     pairingBeforeReport_ = link_.feedback().pairingCode;
+    antennaBeforeReport_ = link_.feedback().antenna;
 }
 void StreamController::encoderOutput(const QByteArray& record, bool idr, quint64 epoch)
 {

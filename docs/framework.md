@@ -13,7 +13,7 @@ toffee-cli ports                       list serial ports, marking the likely bri
 toffee-cli sources                     list the displays and windows that can be streamed
 toffee-cli stream [options]            stream until stopped
 toffee-cli input  [options]            print the GamePad's input as it arrives
-toffee-cli pair   [--port <name>]      make the bridge forget its GamePad, print the new pairing code
+toffee-cli pair   [options]            make the bridge forget its GamePad, print the new pairing code
                                        and wait until a GamePad pairs
 toffee-cli dsu    [options]            serve the GamePad's input over DSU, no streaming
 toffee-cli profiles                    show the config file and the profiles in it
@@ -23,7 +23,7 @@ toffee-cli profiles                    show the config file and the profiles in 
 `toffee-cli version` the version. `ports` and `sources` take `--json`, which prints one JSON array.
 
 `stream`, `input`, `dsu` and `pair` connect to the bridge and share these options (`pair` takes only
-the first two):
+`--port`, `--json` and `--antenna`):
 
 | Option | Meaning |
 | --- | --- |
@@ -31,6 +31,7 @@ the first two):
 | `--json` | Print events as JSON lines. |
 | `--dsu`, `--dsu-port <port>` | Also serve input over DSU (below). Default port 26760. |
 | `--brightness <1-5>` | Set the GamePad screen's brightness (5 is the brightest). Default 3. |
+| `--antenna <which>` | The C5-Zero's antenna: `onboard`, or `external` for one on its IPEX connector. The bridge restarts once to switch and keeps the choice, so leaving the option out later does not undo it. |
 | `--profile <name>`, `--config <file>` | Take options from a profile in the config file (below). |
 
 ### Profiles and the config file
@@ -84,10 +85,12 @@ toffee-cli stream --window "Cemu" --dsu
 ### Output and exit codes
 
 With `--json`, every line is an object with an `event` (`connecting`, `ready`, `waiting`,
-`streaming`, `status`, `input`, `dsu`, `pair`, `pairing`, `paired`, `stopped`) and a `message`.
+`streaming`, `status`, `input`, `dsu`, `antenna`, `pair`, `pairing`, `paired`, `stopped`) and a
+`message`.
 `status` also carries `streaming`, `ready` and `dsuClients`; `input` carries `buttons`, `axes`,
 `accel`, `gyro`, `touch`, `touchX` and `touchY`. `pairing` comes whenever the bridge waits for a new
-GamePad, with the symbols to enter as `code` (for example `"spade heart diamond club"`).
+GamePad, with the symbols to enter as `code` (for example `"spade heart diamond club"`). `antenna`
+comes with `--antenna` and carries the antenna in use, or `null` if the bridge cannot switch it.
 
 | Code | Meaning |
 | --- | --- |
