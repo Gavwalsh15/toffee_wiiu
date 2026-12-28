@@ -1,7 +1,7 @@
 #pragma once
 #include "audio/audio_capture.h"
 #include "capture_model.h"
-#include "common/ima_adpcm.h"
+#include "common/ulaw.h"
 #include "common/pacing_trace.h"
 #include "bridge_link.h"
 #include "encoder_session.h"
@@ -194,7 +194,6 @@ class StreamController : public QObject {
     int gamepadBrightness_ = 3;
     int sentBrightness_ = 0;
     qint64 sentBrightnessBoot_ = -1;
-    adpcm_channel_t adpcm_[2]{};
     stream::PictureSizeControl pictureSize_;
     stream::RumbleDriver rumble_;
     QTimer reconnectTimer_;

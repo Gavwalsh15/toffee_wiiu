@@ -1,6 +1,6 @@
 #include "check.h"
 #include "common/record.h"
-#include "common/wire_limits.h"
+#include "common/ulaw.h"
 #include "transport/serial_write_queue.h"
 #include <QCoreApplication>
 #include <cstdio>
@@ -63,7 +63,7 @@ struct Fixture {
     }
     void audio(quint32 sequence)
     {
-        queue.enqueue(record(AUDIO_DATA_ADPCM, sequence, 248), -1, true);
+        queue.enqueue(record(AUDIO_DATA_ULAW, sequence, ULAW_BLOCK_BYTES), -1, true);
     }
     std::vector<quint32> finish()
     {

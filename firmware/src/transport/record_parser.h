@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/ima_adpcm.h"
+#include "common/ulaw.h"
 #include "common/wire_limits.h"
 #include <stdbool.h>
 #include <stddef.h>
@@ -89,7 +89,7 @@ static inline void record_feed(record_parser_t* p, const uint8_t* bytes, size_t 
             (p->type == VIBRATE && p->length != 4) ||
             (p->type == GAMEPAD_BRIGHTNESS && p->length != 4) ||
             (p->type == PAIR_RESET && p->length != PAIR_RESET_BYTES) ||
-            (p->type == AUDIO_DATA_ADPCM && p->length != ADPCM_BLOCK_BYTES) ||
+            (p->type == AUDIO_DATA_ULAW && p->length != ULAW_BLOCK_BYTES) ||
             (p->type == VIDEO_FRAME && p->length < DRH_RECORD_OVERHEAD) ||
             (p->type == STREAM_END && p->length != 0))
         {

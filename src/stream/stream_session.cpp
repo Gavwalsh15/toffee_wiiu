@@ -108,7 +108,6 @@ void StreamController::startAudio()
     audio_.setGain(audioGain_);
     audio_.setDeviceId(audioDeviceId_);
     audio_.setDeviceName(audioDeviceName_);
-    adpcm_[0] = adpcm_[1] = {};
     audio_.start();
 }
 void StreamController::setAudioDeviceId(const QString& id)
@@ -189,11 +188,11 @@ void StreamController::audioChunk(const QByteArray& pcm)
     // Queued chunks can outlive the stream that produced them.
     if (!audioEnabled_ || !linkLive())
         return;
-    QByteArray payload(ADPCM_BLOCK_BYTES, Qt::Uninitialized);
-    adpcm_encode_block(adpcm_, reinterpret_cast<const uint8_t*>(pcm.constData()),
-                       reinterpret_cast<uint8_t*>(payload.data()));
+    QByteArray payload(ULAW_BLOCK_BYTES, Qt::Uninitialized);
+    ulaw_encode_block(reinterpret_cast<const uint8_t*>(pcm.constData()),
+                      reinterpret_cast<uint8_t*>(payload.data()));
     // Audio goes ahead of queued video, so it waits for one picture at most rather than three.
-    link_.send(stream::packet(AUDIO_DATA_ADPCM, audioSequence_++, payload), -1, true);
+    link_.send(stream::packet(AUDIO_DATA_ULAW, audioSequence_++, payload), -1, true);
 }
 void StreamController::halt(bool sendEnd)
 {
