@@ -191,6 +191,28 @@ ScrollView {
             }
         }
         Panel {
+            title: "Power and volume"
+            FormRow {
+                title: "Battery"
+                description: "1 (nearly empty) to 6 (full). The GamePad gives no level while it charges."
+                Label {
+                    text: !page.input.active ? "–" : page.input.charging ? "charging"
+                        : (page.input.batteryLevel > 0 ? page.input.batteryLevel + " / 6" : "unknown")
+                          + (page.input.pluggedIn ? " · plugged in" : "")
+                    font.family: "Consolas"; font.pixelSize: 11; color: "#aaaaaa"
+                }
+            }
+            FormRow {
+                title: "Power button"
+                Label { text: page.input.powerButton ? "pressed" : "–"; font.family: "Consolas"; font.pixelSize: 11; color: "#aaaaaa" }
+            }
+            FormRow {
+                title: "Volume slider"
+                description: "0 to 255"
+                Label { text: !page.input.active ? "–" : page.input.volume + (page.input.headphones ? " · headphones" : ""); font.family: "Consolas"; font.pixelSize: 11; color: "#aaaaaa" }
+            }
+        }
+        Panel {
             title: "Rumble"
             FormRow {
                 title: "Test rumble"

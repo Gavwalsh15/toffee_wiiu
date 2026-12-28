@@ -152,6 +152,10 @@ void InputController::clear()
     std::fill(std::begin(accel_), std::end(accel_), 0);
     std::fill(std::begin(gyro_), std::end(gyro_), 0);
     buttons_ = 0;
+    power_ = batteryRaw_ = volume_ = 0;
+    batteryLevel_ = 0;
+    powerButtonSeenUp_ = false;
+    setPowerButton(false);
     std::fill(std::begin(raw_), std::end(raw_), quint16(gamepad::StickCentre));
     virtualPad_.release();
     if (wasActive)
@@ -169,12 +173,14 @@ void InputController::expire()
     if (active_ && lastReport_.elapsed() > 500)
         clear();
 }
-// Where the report keeps what we read: buttons high, middle and low bytes, the four sticks, then
-// acceleration, rotation and the touch samples.
+// Where the report keeps what we read: buttons high, middle and low bytes, power flags, battery,
+// the four sticks, the volume slider, then acceleration, rotation and the touch samples. The
+// battery level sits in spare bits of the last touch sample.
 namespace offset {
-constexpr int ButtonsHigh = 80, ButtonsMid = 2, ButtonsLow = 3, Sticks = 6, Accel = 15, Gyro = 21,
-              Touch = 36;
+constexpr int ButtonsHigh = 80, ButtonsMid = 2, ButtonsLow = 3, Power = 4, BatteryRaw = 5,
+              Sticks = 6, Volume = 14, Accel = 15, Gyro = 21, Touch = 36, BatteryLevel = 73;
 } // namespace offset
+constexpr int BatteryLevelShift = 4;
 QByteArray InputController::makeReport(quint32 buttons, const quint16 (&sticks)[4])
 {
     QByteArray report(BRIDGE_INPUT_REPORT_BYTES, '\0');
@@ -184,7 +190,28 @@ QByteArray InputController::makeReport(quint32 buttons, const quint16 (&sticks)[
     for (int i = 0; i < 4; ++i)
         qToLittleEndian(sticks[i], report.data() + offset::Sticks + 2 * i);
     qToLittleEndian(qint16(-gamepad::AccelPerG), report.data() + offset::Accel + 4);
+    report[offset::BatteryLevel] = char(gamepad::BatteryFull << BatteryLevelShift);
     return report;
+}
+void InputController::setPowerButton(bool pressed)
+{
+    if (pressed == powerButton_)
+        return;
+    powerButton_ = pressed;
+    emit powerButtonChanged(pressed);
+}
+void InputController::updatePower(const QByteArray& report)
+{
+    power_ = quint8(report[offset::Power]);
+    batteryRaw_ = quint8(report[offset::BatteryRaw]);
+    volume_ = quint8(report[offset::Volume]);
+    batteryLevel_ = (quint8(report[offset::BatteryLevel]) >> BatteryLevelShift) & 7;
+    // Once charged, the GamePad still gives no level until it is unplugged.
+    if (batteryLevel_ == 0 && pluggedIn() && !charging())
+        batteryLevel_ = gamepad::BatteryFull;
+    const bool held = power_ & gamepad::PowerButton;
+    powerButtonSeenUp_ = powerButtonSeenUp_ || !held;
+    setPowerButton(held && powerButtonSeenUp_);
 }
 bool InputController::report(quint32 sequence, const QByteArray& report)
 {
@@ -204,6 +231,7 @@ bool InputController::report(quint32 sequence, const QByteArray& report)
         if (pressed & gamepad::Minus)
             emit brightnessStepRequested(-1);
     }
+    updatePower(report);
     for (int i = 0; i < 4; ++i)
         raw_[i] = qFromLittleEndian<quint16>(report.constData() + offset::Sticks + 2 * i);
     for (int i = 0; i < 3; ++i)
