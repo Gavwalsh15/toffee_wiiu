@@ -95,7 +95,8 @@ ready, then start the encoder and send a begin record.
 2. **Encode.** The helper (x264, constant quantizer) produces one picture per
    frame. Later pictures depend on earlier ones, so pictures stay ordered. The PC
    may replace raw frames when it falls behind. An IDR picture restarts the
-   sequence after a loss.
+   sequence after a loss. It also replaces a picture of more than 32 KB, as after
+   a cut: sound waits while a picture is on USB, and the bridge has little in store.
 3. **Deliver.** Pictures and audio chunks are sent to the ESP32-C5 as framed
    records over USB: a `TVU1` magic, record type, sequence, length and CRC32.
    Types are begin, video picture, end, mu-law audio, vibrate, pair reset and GamePad brightness.
@@ -145,3 +146,5 @@ in which audio and pictures leave the PC. Streaming behaviour is checked on a br
 `dsu_motion_test.cpp` covers the motion a DSU client gets from an input report. It needs Qt.
 
 To build it, see [building.md](building.md).
+
+`encoder_test.cpp` runs with `check`, too. It covers how large a picture gets after a cut.
