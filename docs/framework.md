@@ -35,8 +35,9 @@ toffee-cli profiles                    show the config file and the profiles in 
 | `--profile <name>`, `--config <file>` | Take options from a profile in the config file (below). |
 
 With `--json` these commands also read lines from stdin while they run. `brightness <1-5>` sets the
-GamePad screen's brightness; a line that is not understood comes back as a `command` event. The
-`status` event carries the current level as `brightness`, also after HOME with Plus or Minus.
+GamePad screen's brightness, `rumble off` keeps the GamePad still whatever a game asks for, until
+`rumble on`. A line that is not understood comes back as a `command` event. The `status` event
+carries both as `brightness` and `rumble`, the brightness also after HOME with Plus or Minus.
 
 ### Profiles and the config file
 

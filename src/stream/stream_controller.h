@@ -25,13 +25,18 @@ class RumbleDriver : public QObject {
   public:
     explicit RumbleDriver(QObject* parent = nullptr);
     void setStrength(int strength);
+    // Off keeps the motor still, whatever the game asks for.
+    void setEnabled(bool enabled);
+    bool enabled() const { return enabled_; }
   signals:
     void pulse(int milliseconds);
     void stopped();
 
   private:
+    void apply();
     void tick();
     QTimer timer_;
+    bool enabled_ = true;
     int strength_ = 0;
     int credit_ = 0;
 };
@@ -123,6 +128,8 @@ class StreamController : public QObject {
     void setAudioGain(double value);
     int gamepadBrightness() const { return gamepadBrightness_; }
     void setGamepadBrightness(int level);
+    bool rumbleEnabled() const { return rumble_.enabled(); }
+    void setRumbleEnabled(bool enabled) { rumble_.setEnabled(enabled); }
     void stepGamepadBrightness(int step);
     // The antenna the bridge reports: ANTENNA_* (common/wire_limits.h), or -1 before it has.
     int antenna() const { return connected() ? link_.feedback().antenna : -1; }

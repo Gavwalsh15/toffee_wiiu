@@ -14,17 +14,22 @@ Command parseCommand(const QString& line)
     Command command;
     if (words.isEmpty())
         return command;
-    if (words[0] != "brightness")
+    const QString value = words.size() == 2 ? words[1] : QString();
+    if (words[0] == "brightness")
     {
+        const int level = value.toInt(); // 0 if it is no number
+        if (level < int(GAMEPAD_BRIGHTNESS_MIN) || level > int(GAMEPAD_BRIGHTNESS_MAX))
+            command.error = "brightness takes a level from 1 to 5";
+        else
+            command.brightness = level;
+    } else if (words[0] == "rumble")
+    {
+        if (value == "on" || value == "off")
+            command.rumble = value == "on";
+        else
+            command.error = "rumble takes on or off";
+    } else
         command.error = "Unknown command \"" + words[0] + "\"";
-        return command;
-    }
-    bool ok = false;
-    const int level = words.size() == 2 ? words[1].toInt(&ok) : 0;
-    if (!ok || level < int(GAMEPAD_BRIGHTNESS_MIN) || level > int(GAMEPAD_BRIGHTNESS_MAX))
-        command.error = "brightness takes a level from 1 to 5";
-    else
-        command.brightness = level;
     return command;
 }
 

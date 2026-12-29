@@ -2,12 +2,14 @@
 #include <QString>
 #include <functional>
 #include <memory>
+#include <optional>
 
 // What a program that started toffee-cli can ask of it while it streams: one command per line on
-// stdin, such as `brightness 4`.
+// stdin, such as `brightness 4` or `rumble off`.
 namespace cli {
 struct Command {
     int brightness = 0; // 1 to 5, or 0 for none
+    std::optional<bool> rumble;
     QString error;
 };
 Command parseCommand(const QString& line);

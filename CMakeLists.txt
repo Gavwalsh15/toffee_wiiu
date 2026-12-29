@@ -171,6 +171,16 @@ add_test(NAME build_cli_commands_test COMMAND "${CMAKE_COMMAND}" --build "${CMAK
 add_test(NAME cli_commands COMMAND cli_commands_test)
 set_tests_properties(cli_commands PROPERTIES DEPENDS build_cli_commands_test)
 add_dependencies(check cli_commands_test)
+# The rumble strength of a game as pulses of the GamePad's motor, and switched off.
+add_executable(rumble_test EXCLUDE_FROM_ALL tests/rumble_test.cpp)
+target_compile_options(rumble_test PRIVATE ${TOFFEE_WARNINGS})
+target_link_options(rumble_test PRIVATE -static)
+target_link_libraries(rumble_test PRIVATE toffee_core)
+set_target_properties(rumble_test PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME build_rumble_test COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" --target rumble_test)
+add_test(NAME rumble COMMAND rumble_test)
+set_tests_properties(rumble PROPERTIES DEPENDS build_rumble_test)
+add_dependencies(check rumble_test)
 
 set(TOFFEE_CLANG_FORMAT_EXECUTABLE "" CACHE FILEPATH "Path to clang-format")
 if(NOT TOFFEE_CLANG_FORMAT_EXECUTABLE)

@@ -15,7 +15,15 @@ int main()
     CHECK(fails("brightness 6"));
     CHECK(fails("brightness 3 4"));
     CHECK(fails("brightness high"));
+    CHECK(cli::parseCommand("rumble on").rumble == true);
+    CHECK(cli::parseCommand("rumble off\r").rumble == false);
+    CHECK(fails("rumble"));
+    CHECK(fails("rumble 1"));
+    CHECK(fails("rumble on off"));
+    CHECK(!cli::parseCommand("brightness 3").rumble);
     CHECK(fails("volume 3"));
+    // A program may send a byte order mark first.
+    CHECK(level("\xEF\xBB\xBF" "brightness 4") == 4);
     CHECK(level("") == 0 && cli::parseCommand("").error.isEmpty());
     if (test::failures)
     {
