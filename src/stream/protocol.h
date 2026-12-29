@@ -50,11 +50,9 @@ struct RecoveryPolicy {
         if (sequence <= lastIdr)
             return;
         lastIdr = sequence;
-        if (pendingIdr < 0 || sequence >= pendingIdr)
-        {
+        // chooseIdr() cleared the request this IDR answers. One that came later still stands.
+        if (sequence >= pendingIdr)
             pendingIdr = -1;
-            idr = false;
-        }
     }
     void completedThrough(std::int64_t sequence)
     {

@@ -148,3 +148,5 @@ in which audio and pictures leave the PC. Streaming behaviour is checked on a br
 To build it, see [building.md](building.md).
 
 `encoder_test.cpp` runs with `check`, too. It covers how large a picture gets after a cut.
+
+`recovery_test.cpp` covers which picture answers a request of the GamePad. It needs Qt.
