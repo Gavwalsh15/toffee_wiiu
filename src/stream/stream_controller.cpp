@@ -181,7 +181,20 @@ RumbleDriver::RumbleDriver(QObject* parent) : QObject(parent)
 void RumbleDriver::setStrength(int strength)
 {
     strength_ = std::clamp(strength, 0, FullStrength);
-    if (strength_ > 0)
+    apply();
+}
+
+void RumbleDriver::setEnabled(bool enabled)
+{
+    if (enabled == enabled_)
+        return;
+    enabled_ = enabled;
+    apply();
+}
+
+void RumbleDriver::apply()
+{
+    if (enabled_ && strength_ > 0)
     {
         if (!timer_.isActive())
         {

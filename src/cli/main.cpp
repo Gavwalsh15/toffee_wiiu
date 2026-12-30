@@ -4,6 +4,7 @@
 #include "stream/stream_controller.h"
 #include "common/wire_limits.h"
 #include "app/config.h"
+#include "commands.h"
 #include "profile.h"
 #include "transport/device_transport.h"
 #include <QCommandLineParser>
@@ -18,6 +19,7 @@
 #include <QRegularExpression>
 #include <QTextStream>
 #include <QTimer>
+#include <optional>
 #include <windows.h>
 
 namespace {
@@ -518,6 +520,8 @@ int runSession(QGuiApplication& app, const QStringList& arguments, const QString
             fields["streaming"] = stream.streaming();
             fields["ready"] = stream.ready();
             fields["dsuClients"] = dsu.clients();
+            fields["brightness"] = stream.gamepadBrightness();
+            fields["rumble"] = stream.rumbleEnabled();
             emitEvent(true, "status", line, fields);
         } else if (line != lastStatus || stream.streaming())
             out() << line << Qt::endl;
@@ -526,6 +530,19 @@ int runSession(QGuiApplication& app, const QStringList& arguments, const QString
             err() << stream.error() << Qt::endl;
     });
     report.start();
+
+    // With --json another program runs this one, and can change these settings meanwhile.
+    std::optional<cli::CommandReader> commands;
+    if (json)
+        commands.emplace([&](const QString& line) {
+            const auto command = cli::parseCommand(line);
+            if (command.brightness)
+                stream.setGamepadBrightness(command.brightness);
+            else if (command.rumble)
+                stream.setRumbleEnabled(*command.rumble);
+            else if (!command.error.isEmpty())
+                emitEvent(json, "command", command.error);
+        });
 
     QObject::connect(stream.input(), &InputController::powerButtonChanged, &app, [&](bool pressed) {
         emitEvent(json, "powerButton", pressed ? "Power button pressed" : "Power button released",

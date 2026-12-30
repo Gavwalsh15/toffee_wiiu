@@ -34,6 +34,11 @@ toffee-cli profiles                    show the config file and the profiles in 
 | `--antenna <which>` | The C5-Zero's antenna: `onboard`, or `external` for one on its IPEX connector. The bridge restarts once to switch and keeps the choice, so leaving the option out later does not undo it. |
 | `--profile <name>`, `--config <file>` | Take options from a profile in the config file (below). |
 
+With `--json` these commands also read lines from stdin while they run. `brightness <1-5>` sets the
+GamePad screen's brightness, `rumble off` keeps the GamePad still whatever a game asks for, until
+`rumble on`. A line that is not understood comes back as a `command` event. The `status` event
+carries both as `brightness` and `rumble`, the brightness also after HOME with Plus or Minus.
+
 ### Profiles and the config file
 
 Options can live in a config file instead of the command line. `toffee-cli profiles` prints where it
