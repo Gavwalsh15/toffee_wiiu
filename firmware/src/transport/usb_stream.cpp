@@ -100,7 +100,7 @@ static uint8_t* reserve_record(void* unused, uint8_t type, uint32_t sequence, ui
 {
     (void)unused;
     receiving_audio = type == AUDIO_DATA_ULAW || type == VIBRATE || type == PAIR_RESET ||
-                      type == GAMEPAD_BRIGHTNESS;
+                      type == GAMEPAD_BRIGHTNESS || type == ANTENNA_SELECT;
     if (receiving_audio)
     {
         receiving_audio_type = type;
