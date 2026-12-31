@@ -229,3 +229,13 @@ add_test(NAME build_encoder_test COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BIN
 add_test(NAME encoder COMMAND encoder_test)
 set_tests_properties(encoder PROPERTIES DEPENDS build_encoder_test)
 add_dependencies(check encoder_test)
+
+add_executable(recovery_test EXCLUDE_FROM_ALL tests/recovery_test.cpp)
+target_compile_options(recovery_test PRIVATE ${TOFFEE_WARNINGS})
+target_link_options(recovery_test PRIVATE -static)
+target_link_libraries(recovery_test PRIVATE toffee_core)
+set_target_properties(recovery_test PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME build_recovery_test COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" --target recovery_test)
+add_test(NAME recovery COMMAND recovery_test)
+set_tests_properties(recovery PROPERTIES DEPENDS build_recovery_test)
+add_dependencies(check recovery_test)
