@@ -72,7 +72,7 @@ void StreamController::bridgeUpdated(bool wasReady)
     pairingBeforeReport_ = link_.feedback().pairingCode;
     antennaBeforeReport_ = link_.feedback().antenna;
 }
-void StreamController::encoderOutput(const QByteArray& record, bool idr, quint64 epoch)
+void StreamController::encoderOutput(const QByteArray& record, bool idr, int qp, quint64 epoch)
 {
     if (!session_.accepts(epoch))
         return;
@@ -85,18 +85,18 @@ void StreamController::encoderOutput(const QByteArray& record, bool idr, quint64
     stats_.maxEncodeMs = std::max(stats_.maxEncodeMs, (now - encodeAt_) / 1000.0);
     stats_.current.maxEncodeMs = std::max(stats_.current.maxEncodeMs, (now - encodeAt_) / 1000.0);
     if (pacingTrace_.enabled())
-        pacingTrace_.add(QString("event=encoded at_us=%1 seq=%2 pipe_us=%3 bytes=%4 idr=%5")
+        pacingTrace_.add(QString("event=encoded at_us=%1 seq=%2 pipe_us=%3 bytes=%4 idr=%5 qp=%6")
                              .arg(pacing::nowUs())
                              .arg(sequence_)
                              .arg(now - encoderWriteAt_)
                              .arg(record.size())
                              .arg(idr)
+                             .arg(qp)
                              .toUtf8());
     stats_.maxEncoderPipeMs = std::max(stats_.maxEncoderPipeMs, (now - encoderWriteAt_) / 1000.0);
     stats_.encoderPipeUs += now - encoderWriteAt_;
 
-    pictureSize_.encoded(idr && !submittedIdr_ ? toffee::video::MAX_RECORD_BYTES : record.size(),
-                         idr && submittedIdr_);
+    pictureSize_.encoded(record.size(), idr, qp);
     const auto bytes = stream::packet(VIDEO_FRAME, sequence_, record);
     if (deliveryProfile_)
         delivery_.sent(sequence_, now, {record.size(), idr, now - encoderWriteAt_});
@@ -125,9 +125,10 @@ void StreamController::tick()
                              .arg(now - lastTick_)
                              .toUtf8());
     if (!capture_.paused() && !capture_.scene().capturing())
-        capture_.scene().advance((now - lastTick_) / 1000000.0, input_.active(), input_.axes(),
-                                 input_.buttons());
+        capture_.scene().advance((now - lastTick_) / 1000000.0, input_.active(), input_.gameAxes(),
+                                 input_.gameButtons());
     lastTick_ = now;
+    updateMenu();
     capture_.tick(now, session_.active() || session_.stopping());
     if (connected() && !session_.stopping() && !session_.resetting() &&
         link_.waitingForHello() > HelloTimeoutUs)
@@ -209,7 +210,6 @@ void StreamController::tick()
     auto frame = pipeline_.take(now);
     encodeAt_ = frame.prepareAt;
     encoderWriteAt_ = now;
-    submittedIdr_ = idr;
     if (!encoder_.submit(frame.pixels, idr, pictureSize_.qp()))
     {
         if (session_.active())
@@ -260,7 +260,7 @@ void StreamController::prepareFrame(qint64 now)
             return;
         }
         if (frame.capture)
-            capture_.keep(frame.image, frame.pixels);
+            capture_.keep(frame.image, frame.menuShown ? QByteArray() : frame.pixels);
         if (frame.capture && !frame.frozen)
         {
             if (frame.reused)

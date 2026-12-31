@@ -194,7 +194,7 @@ ColumnLayout {
     RowLayout {
         visible: page.hasSource && page.transport.sceneMode !== StreamController.Interactive
         Layout.fillWidth: true; Layout.topMargin: 10
-        Label { text: page.transport.sceneMode === StreamController.DisplayCapture ? "Display" : "Window (keep it visible)"; color: "#999999" }
+        Label { text: page.transport.sceneMode === StreamController.DisplayCapture ? "Display" : "Window (don't minimise it)"; color: "#999999" }
         SelectBox {
             Layout.fillWidth: true; model: page.transport.captureTargets; textRole: "label"
             currentIndex: page.transport.captureTarget

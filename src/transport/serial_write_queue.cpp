@@ -38,7 +38,6 @@ bool SerialWriteQueue::enqueue(const QByteArray& bytes, qint64 tag, bool urgent)
         return true;
     if (offset_)
     {
-        headStarts_ = ends_.contains(offset_);
         pending_.remove(0, offset_);
         for (auto& end : ends_)
             end -= offset_;
@@ -46,13 +45,8 @@ bool SerialWriteQueue::enqueue(const QByteArray& bytes, qint64 tag, bool urgent)
         urgentEnd_ = std::max<qsizetype>(0, urgentEnd_ - offset_);
         offset_ = 0;
     }
-    qsizetype at = pending_.size();
-    if (urgent && urgentEnd_)
-        at = urgentEnd_; // behind earlier urgent records, or audio would arrive newest first
-    else if (urgent && (headStarts_ || pending_.isEmpty()))
-        at = 0;
-    else if (urgent && !ends_.isEmpty())
-        at = ends_.first();
+    // Urgent records keep their order.
+    const qsizetype at = urgent ? urgentEnd_ : pending_.size();
     if (urgent)
         urgentEnd_ = at + bytes.size();
     if (profiling_)
@@ -78,13 +72,20 @@ bool SerialWriteQueue::enqueue(const QByteArray& bytes, qint64 tag, bool urgent)
     return error_.isEmpty();
 }
 
+// The end of the first record behind the urgent ones.
+qsizetype SerialWriteQueue::blockEnd() const
+{
+    const auto end = std::upper_bound(ends_.begin(), ends_.end(), std::max(offset_, urgentEnd_));
+    return end == ends_.end() ? pending_.size() : *end;
+}
+
 void SerialWriteQueue::pump()
 {
     if (pumping_ || !error_.isEmpty() || !device_.isOpen() || device_.bytesToWrite() > 0 ||
         offset_ == pending_.size())
         return;
     QScopedValueRollback<bool> guard(pumping_, true);
-    const auto size = std::min(qsizetype(usb::WorkerBlockBytes), pending_.size() - offset_);
+    const auto size = blockEnd() - offset_;
     if (profiling_)
     {
         const auto now = profileClock_.nsecsElapsed() / 1000;
@@ -104,7 +105,6 @@ void SerialWriteQueue::pump()
         pending_.clear();
         ends_.clear();
         urgentEnd_ = 0;
-        headStarts_ = true;
         offset_ = 0;
     }
     if (offset_ < pending_.size() && device_.bytesToWrite() == 0)
@@ -146,7 +146,6 @@ void SerialWriteQueue::clear()
     pending_.clear();
     ends_.clear();
     urgentEnd_ = 0;
-    headStarts_ = true;
     offset_ = 0;
     error_.clear();
     markers_.clear();

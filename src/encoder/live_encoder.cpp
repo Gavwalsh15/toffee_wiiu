@@ -46,8 +46,7 @@ int main()
             if (used != value.size() || pQp < 8 || pQp > 40) // Move to ToffeeEncoder::MAX_PICTURE_QP
                 throw std::runtime_error("Encoder QP must be 8..40");
         }
-        const int idrQp = std::max(36, pQp + 4);
-        ToffeeEncoder encoder(preset, std::exp2((pQp - idrQp) / 6.0f), pQp);
+        ToffeeEncoder encoder(preset, pQp);
         std::vector<uint8_t> pixels(toffee::video::I420_BYTES);
         while (true)
         {
@@ -62,18 +61,20 @@ int main()
                 throw std::runtime_error("Truncated live input");
             const auto read_done = trace ? now() : 0;
             ToffeeEncoder::Metrics metrics;
-            auto record = encoder.encode(pixels, flag & 1, pictureQp, trace ? &metrics : nullptr);
+            const auto [record, usedQp] =
+                encoder.encode(pixels, flag & 1, pictureQp, trace ? &metrics : nullptr);
             const auto encode_done = trace ? now() : 0;
-            uint8_t size[4];
+            uint8_t header[5];
             for (unsigned s = 0; s < 4; ++s)
-                size[s] = uint8_t(record.size() >> (8 * s));
-            if (std::fwrite(size, 1, 4, stdout) != 4 ||
+                header[s] = uint8_t(record.size() >> (8 * s));
+            header[4] = uint8_t(usedQp);
+            if (std::fwrite(header, 1, sizeof(header), stdout) != sizeof(header) ||
                 std::fwrite(record.data(), 1, record.size(), stdout) != record.size() ||
                 std::fflush(stdout))
                 throw std::runtime_error("Live output write failed");
             if (trace)
-                std::fprintf(trace.get(), "%u,%d,%zu,%lld,%lld,%lld,%lld,%lld\n", sequence++, flag & 1,
-                             record.size(), (long long)read_begin, (long long)read_done,
+                std::fprintf(trace.get(), "%u,%d,%zu,%lld,%lld,%lld,%lld,%lld\n", sequence++,
+                             record[0], record.size(), (long long)read_begin, (long long)read_done,
                              (long long)encode_done, (long long)now(), (long long)metrics.x264_us);
         }
     } catch (const std::exception& error)

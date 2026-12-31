@@ -58,6 +58,7 @@ class StreamController : public QObject {
     Q_PROPERTY(bool audioEnabled READ audioEnabled WRITE setAudioEnabled NOTIFY changed)
     Q_PROPERTY(double audioGain READ audioGain WRITE setAudioGain NOTIFY changed)
     Q_PROPERTY(int gamepadBrightness READ gamepadBrightness WRITE setGamepadBrightness NOTIFY changed)
+    Q_PROPERTY(bool quickMenu READ quickMenu WRITE setQuickMenu NOTIFY changed)
     Q_PROPERTY(int antenna READ antenna NOTIFY changed)
     Q_PROPERTY(QVariantList audioDevices READ audioDevices CONSTANT)
     Q_PROPERTY(QString audioDeviceId READ audioDeviceId WRITE setAudioDeviceId NOTIFY changed)
@@ -84,6 +85,7 @@ class StreamController : public QObject {
     }
     bool streaming() const { return session_.active(); }
     bool busy() const { return session_.active() || session_.stopping() || session_.resetting(); }
+    bool reconnecting() const { return reconnectTimer_.isActive(); }
     QString status() const { return status_; }
     QString pairingCode() const { return stream::pairingSymbols(link_.feedback().pairingCode); }
     int pairingCodeValue() const { return link_.feedback().pairingCode; }
@@ -131,6 +133,13 @@ class StreamController : public QObject {
     bool rumbleEnabled() const { return rumble_.enabled(); }
     void setRumbleEnabled(bool enabled) { rumble_.setEnabled(enabled); }
     void stepGamepadBrightness(int step);
+    // The menu that holding HOME opens on the GamePad while streaming.
+    bool quickMenu() const { return quickMenu_; }
+    void setQuickMenu(bool enabled);
+    void setQuickMenuItems(std::vector<menu::Id> items)
+    {
+        input_.setQuickMenuItems(std::move(items));
+    }
     // The antenna the bridge reports: ANTENNA_* (common/wire_limits.h), or -1 before it has.
     int antenna() const { return connected() ? link_.feedback().antenna : -1; }
     // Asks for ANTENNA_ONBOARD or ANTENNA_EXTERNAL, now or once the bridge has reported its own.
@@ -155,18 +164,24 @@ class StreamController : public QObject {
     void captureChanged();
     void deviceDisconnected();
     void bridgeIncompatible();
+    // Changed from the GamePad rather than by the owner of the settings.
     void gamepadBrightnessAdjusted(int level);
+    void audioGainAdjusted(double gain);
+    void audioEnabledAdjusted(bool enabled);
     void audioNotice(const QString& message);
 
   private:
     void tick();
     void bridgeUpdated(bool wasReady);
     void bridgeLost();
-    void encoderOutput(const QByteArray& record, bool idr, quint64 epoch);
+    void encoderOutput(const QByteArray& record, bool idr, int qp, quint64 epoch);
     void finishStop();
     void closeTransport();
     void updateIdleStatus();
     void prepareFrame(qint64 now);
+    void applyMenuAction(const menu::Action& action);
+    void updateMenu();
+    video::MenuView menuView() const;
     QString metricsLine(quint64 frames, quint64 bytes, qint64 us, double ackMs,
                         double encodeMs) const;
     void fail(const QString& message);
@@ -231,8 +246,9 @@ class StreamController : public QObject {
     qint64 beginAt_ = 0, encodeAt_ = 0, startedAt_ = 0, stoppedAt_ = 0, lastWrite_ = 0,
            lastTick_ = 0, lastNotify_ = 0;
     qint64 encoderWriteAt_ = 0;
-    bool submittedIdr_ = false;
     stream::CaptureModel capture_;
+    bool quickMenu_ = true;
+    std::shared_ptr<const video::MenuView> menuView_; // null while the menu is closed
     stream::FramePipeline pipeline_;
     QSize captureSize_;
 };

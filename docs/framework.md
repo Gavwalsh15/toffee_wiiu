@@ -17,6 +17,8 @@ toffee-cli pair   [options]            make the bridge forget its GamePad, print
                                        and wait until a GamePad pairs
 toffee-cli dsu    [options]            serve the GamePad's input over DSU, no streaming
 toffee-cli profiles                    show the config file and the profiles in it
+toffee-cli profiles save <name> [opts] write the options as a profile in the config file
+toffee-cli autostart install|remove|status   start toffee-cli when you log in
 ```
 
 `toffee-cli help` lists the commands, `toffee-cli <command> --help` a command's options, and
@@ -33,6 +35,8 @@ toffee-cli profiles                    show the config file and the profiles in 
 | `--brightness <1-5>` | Set the GamePad screen's brightness (5 is the brightest). Default 3. |
 | `--antenna <which>` | The C5-Zero's antenna: `onboard`, or `external` for one on its IPEX connector. The bridge restarts once to switch and keeps the choice, so leaving the option out later does not undo it. |
 | `--profile <name>`, `--config <file>` | Take options from a profile in the config file (below). |
+| `--keep-going` | Wait for a bridge, display, window or playback device that is not there yet, and carry on after losing one. Without it a missing one ends the command. |
+| `--background` | Close the console window, for starting at login. |
 
 With `--json` these commands also read lines from stdin while they run. `brightness <1-5>` sets the
 GamePad screen's brightness, `rumble off` keeps the GamePad still whatever a game asks for, until
@@ -65,17 +69,36 @@ toffee-cli stream --profile tv --brightness 5
 ```
 
 `[default]` is applied first, then the chosen profile on top of it. Anything typed on the command
-line wins over both. A profile can hold options for several commands: each command uses the ones it
+line wins over both, and a `--display` or `--window` replaces either one set before it. A profile
+can turn off what `[default]` turns on; the command line cannot turn an option off. A profile can hold options for several commands: each command uses the ones it
 takes and skips the rest, but a misspelled option, a missing profile or a bad line stops with a
 message that names the file and line. `--profile` and `--config` themselves are command-line only.
+
+`toffee-cli profiles save tv --display 1 --audio-gain 3` writes those options as `[tv]`, replacing
+that section if it exists and leaving the rest of the file as it was.
+
+### Starting at login
+
+```
+toffee-cli autostart install --profile tv
+toffee-cli autostart status
+toffee-cli autostart remove
+```
+
+`install` adds `toffee-cli stream --profile tv --keep-going --background` to your user's Run key,
+so it starts when you log in. It needs no administrator rights, and `--command dsu` starts `dsu`
+instead of `stream`. The profile is checked when you install it. It is not a Windows service:
+capturing a display needs your desktop, which a service has no access to.
 
 ### stream
 
 | Option | Meaning |
 | --- | --- |
 | `--display <n or name>` | Stream a display, by the number `sources` shows or part of its name. Default 0. |
-| `--window <title>` | Stream the first window whose title contains the text, waiting for it to appear. |
+| `--window <title>` | Stream the first window whose title contains the text, waiting for it to appear. Other windows may cover it. Closing it ends the command, unless `--keep-going` is given. |
+| `--audio-device <name or ID>` | Capture this playback device, by part of its name or its ID (see `sources`). By default the one Windows uses. |
 | `--no-audio`, `--audio-gain <x>` | Turn PC audio off, or set its boost (0.5 to 4, default 2). |
+| `--menu <items>` | What holding HOME on the GamePad shows, in order: any of `brightness`, `volume`, `rumble` and `mute`, separated by commas, or `off`. Default all four. |
 | `--touch-mouse` | The GamePad's touch screen moves the mouse. |
 | `--virtual-pad`, `--xbox-layout` | Show the GamePad to Windows as an Xbox 360 controller (needs ViGEmBus). |
 | `--source-wait <seconds>` | How long to wait for `--window`. Default 30. |
@@ -90,8 +113,8 @@ toffee-cli stream --window "Cemu" --dsu
 ### Output and exit codes
 
 With `--json`, every line is an object with an `event` (`connecting`, `ready`, `waiting`,
-`streaming`, `status`, `input`, `powerButton`, `dsu`, `pair`, `pairing`, `paired`, `stopped`) and a
-`message`. `status` also carries `streaming`, `ready` and `dsuClients`; `input` carries `buttons`,
+`streaming`, `status`, `input`, `powerButton`, `audio`, `antenna`, `command`, `dsu`, `pair`,
+`pairing`, `paired`, `stopped`) and a `message`. `status` also carries `streaming`, `ready` and `dsuClients`; `input` carries `buttons`,
 `axes`, `accel`, `gyro`, `touch`, `touchX` and `touchY`. While the GamePad is on, both also carry:
 
 | Field | Meaning |
@@ -112,7 +135,7 @@ GamePad, with the symbols to enter as `code` (for example `"spade heart diamond 
 | 1 | Failed (the reason is on stderr) |
 | 2 | Bad command line |
 | 3 | The bridge was not found |
-| 4 | The display or window was not found |
+| 4 | The display, window or playback device was not found |
 
 ## Input over DSU
 

@@ -222,6 +222,44 @@ void rumbleStopsWithTheClient()
     CHECK(waitFor([&] { return silent.rumbles.size() == 2; }));
     CHECK((silent.rumbles == std::vector<int>{200, 0}));
 }
+
+void quickMenuKeepsInputFromGames()
+{
+    InputController input;
+    input.setQuickMenuAvailable(true);
+    int steps = 0;
+    QObject::connect(&input, &InputController::menuActionRequested,
+                     [&](const menu::Action& action) { steps += action.step; });
+    const quint16 pushed[4] = {gamepad::StickMax, gamepad::StickCentre, gamepad::StickCentre,
+                               gamepad::StickCentre};
+    quint32 sequence = 0;
+    const auto send = [&](quint32 buttons) {
+        CHECK(input.report(++sequence, InputController::makeReport(buttons, pushed)));
+    };
+    send(gamepad::PadA);
+    CHECK(input.gameButtons() == gamepad::PadA);
+    CHECK(input.gameAxes() == input.axes());
+
+    send(0);
+    CHECK(waitFor([&] {
+        send(gamepad::Home);
+        return input.quickMenu().open();
+    }));
+    send(gamepad::Up);
+    CHECK(steps == 1);
+    CHECK(input.buttons() == gamepad::Up);
+    CHECK(input.gameButtons() == 0);
+    CHECK(input.gameAxes() == QVariantList({0.0, 0.0, 0.0, 0.0}));
+    CHECK(input.gameRawAxes().value(0).toInt() == gamepad::StickCentre);
+
+    input.setQuickMenuAvailable(false);
+    send(gamepad::Up);
+    CHECK(input.gameButtons() == 0);
+    send(0);
+    send(gamepad::Up);
+    CHECK(input.gameButtons() == gamepad::Up);
+    CHECK(input.gameAxes() == input.axes());
+}
 } // namespace
 
 int main(int argc, char** argv)
@@ -232,6 +270,7 @@ int main(int argc, char** argv)
     powerButtonIsReportedOnce();
     clientsCanRumble();
     rumbleStopsWithTheClient();
+    quickMenuKeepsInputFromGames();
     if (test::failures)
     {
         std::fprintf(stderr, "%d check(s) failed\n", test::failures);

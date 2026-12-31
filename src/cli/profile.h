@@ -22,6 +22,11 @@ struct ConfigFile {
 };
 
 ConfigFile parseConfig(const QString& text);
+// `existing` with the section `name` replaced by `entries`, which go at the end. The rest of the
+// text stays as it was.
+QString withProfile(const QString& existing, const QString& name, const QList<Entry>& entries);
+bool saveProfile(const QString& path, const QString& name, const QList<Entry>& entries,
+                 QString& error);
 // config.ini in Toffee's data folder, beside the session logs.
 QString defaultConfigPath();
 // The file `--config` names, or the default.

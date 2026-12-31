@@ -51,6 +51,8 @@ StreamController::StreamController(QObject* parent) : QObject(parent), link_(clo
             &stream::RumbleDriver::setStrength);
     connect(&input_, &InputController::brightnessStepRequested, this,
             &StreamController::stepGamepadBrightness);
+    connect(&input_, &InputController::menuActionRequested, this,
+            &StreamController::applyMenuAction);
     connect(&rumble_, &stream::RumbleDriver::pulse, this, &StreamController::vibrate);
     connect(&rumble_, &stream::RumbleDriver::stopped, this, [this] { vibrate(0); });
     reconnectTimer_.setInterval(1000);

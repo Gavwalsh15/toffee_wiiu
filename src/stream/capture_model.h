@@ -1,5 +1,6 @@
 #pragma once
 #include "video/capture_source.h"
+#include "video/overlay.h"
 #include "video/scene.h"
 #include <QByteArray>
 #include <QImage>
@@ -9,6 +10,7 @@
 #include <QVariantList>
 #include <atomic>
 #include <functional>
+#include <memory>
 
 namespace stream {
 struct FrameRequest {
@@ -21,7 +23,7 @@ struct FrameRequest {
 struct PreparedFrame {
     QImage image;
     QByteArray pixels;
-    bool capture = false, frozen = false, reused = false;
+    bool capture = false, frozen = false, reused = false, menuShown = false;
     QSize sourceSize;
     quint64 serial = 0;
     qint64 prepareAt = 0, publishedUs = 0, requestedUs = 0, workerStart = 0, workerDone = 0,
@@ -34,6 +36,8 @@ class FramePreparer : public QObject {
     ~FramePreparer() override;
     void request(FrameRequest request, std::function<void(PreparedFrame)> complete);
     void cancel() { ++generation_; }
+    // The menu to draw on every picture from now on, or null for none.
+    void setMenu(std::shared_ptr<const video::MenuView> view);
 
   private:
     class Worker;

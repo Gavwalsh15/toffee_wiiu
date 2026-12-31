@@ -22,7 +22,7 @@ class EncoderSession : public QObject {
   signals:
     void started(quint64 epoch);
     void stopped(quint64 epoch);
-    void recordReady(const QByteArray& record, bool idr, quint64 epoch);
+    void recordReady(const QByteArray& record, bool idr, int qp, quint64 epoch);
     void diagnostic(const QByteArray& bytes);
     void failed(const QString& message, quint64 epoch);
 

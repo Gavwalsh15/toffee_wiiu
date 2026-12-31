@@ -16,20 +16,19 @@ class Port : public QIODevice {
     void finishBlock()
     {
         const auto written = std::exchange(block_, {});
+        blocks_.push_back(written);
         sent_ += written;
         emit bytesWritten(written.size());
         QCoreApplication::sendPostedEvents();
     }
     // The records written so far, by sequence number.
-    std::vector<quint32> sequences() const
+    std::vector<quint32> sequences() const { return sequencesIn(sent_); }
+    // The same for each write; a write that splits a record gives an empty list.
+    std::vector<std::vector<quint32>> blocks() const
     {
-        std::vector<quint32> result;
-        const auto* bytes = reinterpret_cast<const uint8_t*>(sent_.constData());
-        for (qsizetype at = 0; at + qsizetype(RECORD_HEADER_SIZE) <= sent_.size();)
-        {
-            result.push_back(record_get_u32(bytes + at + 8));
-            at += RECORD_HEADER_SIZE + record_get_u32(bytes + at + 12);
-        }
+        std::vector<std::vector<quint32>> result;
+        for (const auto& block : blocks_)
+            result.push_back(sequencesIn(block));
         return result;
     }
 
@@ -42,7 +41,20 @@ class Port : public QIODevice {
     }
 
   private:
+    static std::vector<quint32> sequencesIn(const QByteArray& data)
+    {
+        std::vector<quint32> result;
+        const auto* bytes = reinterpret_cast<const uint8_t*>(data.constData());
+        qsizetype at = 0;
+        while (at + qsizetype(RECORD_HEADER_SIZE) <= data.size())
+        {
+            result.push_back(record_get_u32(bytes + at + 8));
+            at += RECORD_HEADER_SIZE + record_get_u32(bytes + at + 12);
+        }
+        return at == data.size() ? result : std::vector<quint32>{};
+    }
     QByteArray block_, sent_;
+    std::vector<QByteArray> blocks_;
 };
 
 QByteArray record(quint8 type, quint32 sequence, int length)
@@ -75,12 +87,11 @@ struct Fixture {
 
 void audioKeepsItsOrderBehindAPicture()
 {
-    // A large picture takes several blocks. Audio waits for it, but not for the picture after it.
+    // Audio waits for the picture being written, but not for the one after it.
     Fixture test;
     test.picture(1, 20000);
     test.picture(2, 20000);
     test.audio(101);
-    test.port.finishBlock();
     test.audio(102);
     test.audio(103);
     CHECK((test.finish() == std::vector<quint32>{1, 101, 102, 103, 2}));
@@ -88,7 +99,6 @@ void audioKeepsItsOrderBehindAPicture()
 
 void audioKeepsItsOrderBehindAWholeBlock()
 {
-    // The picture went out in one block, so nothing of what is queued has been written.
     Fixture test;
     test.picture(1, 1000);
     test.audio(101);
@@ -106,11 +116,22 @@ void audioStillPassesPicturesLater()
     test.audio(101);
     test.picture(2, 20000);
     test.picture(3, 20000);
-    for (int block = 0; block < 3; ++block) // picture 1, audio 101 and the start of picture 2
-        test.port.finishBlock();
+    test.port.finishBlock(); // audio 101 and picture 2 are being written now
     test.audio(102);
     test.audio(103);
     CHECK((test.finish() == std::vector<quint32>{1, 101, 2, 102, 103, 3}));
+}
+
+void eachWriteEndsWithAWholePicture()
+{
+    Fixture test;
+    test.picture(1, 10000);
+    test.picture(2, 60000);
+    test.picture(3, 500);
+    test.audio(101);
+    test.audio(102);
+    test.finish();
+    CHECK((test.port.blocks() == std::vector<std::vector<quint32>>{{1}, {101, 102, 2}, {3}}));
 }
 
 void clearedQueueStartsAfresh()
@@ -135,6 +156,7 @@ int main(int argc, char** argv)
     audioKeepsItsOrderBehindAPicture();
     audioKeepsItsOrderBehindAWholeBlock();
     audioStillPassesPicturesLater();
+    eachWriteEndsWithAWholePicture();
     clearedQueueStartsAfresh();
     if (test::failures)
     {

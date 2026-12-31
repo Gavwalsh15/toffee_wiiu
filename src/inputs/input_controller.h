@@ -5,6 +5,7 @@
 #include <QElapsedTimer>
 #include <QTimer>
 #include "gamepad_buttons.h"
+#include "quick_menu.h"
 #include "virtual_controller.h"
 class InputController : public QObject {
     Q_OBJECT
@@ -41,6 +42,15 @@ class InputController : public QObject {
     QVariantList axes() const;
     QVariantList rawAxes() const;
     QVariantList controls() const;
+    // What games get: the same as above, but nothing while the quick menu is open.
+    quint32 gameButtons() const { return gameButtons_; }
+    QVariantList gameAxes() const;
+    QVariantList gameRawAxes() const;
+    bool gameTouchActive() const { return touchActive_ && !touchBlocked_; }
+    const menu::QuickMenu& quickMenu() const { return quickMenu_; }
+    void setQuickMenuItems(std::vector<menu::Id> items) { quickMenu_.setItems(std::move(items)); }
+    // The menu opens only while there is a picture to show it on.
+    void setQuickMenuAvailable(bool value) { quickMenu_.setEnabled(value); }
     QVariantList accel() const
     {
         using gamepad::AccelPerG;
@@ -52,6 +62,7 @@ class InputController : public QObject {
         return {gyro_[0] * GyroDegreesPerCount, gyro_[1] * GyroDegreesPerCount,
                 gyro_[2] * GyroDegreesPerCount};
     }
+    QVariantList gameGyro() const { return menuCaptured_ ? QVariantList{0.0, 0.0, 0.0} : gyro(); }
     bool touchActive() const { return touchActive_; }
     int touchX() const { return touchX_; }
     int touchY() const { return touchY_; }
@@ -98,12 +109,14 @@ class InputController : public QObject {
     void powerButtonChanged(bool pressed);
     void rumbleRequested(int strength);
     void brightnessStepRequested(int step);
+    void menuActionRequested(const menu::Action& action);
 
   private:
     void expire();
     void updatePower(const QByteArray& report);
     void setPowerButton(bool pressed);
     void updateMouse(bool touchActive);
+    void updateQuickMenu();
     bool active_ = false, haveSequence_ = false;
     bool touchActive_ = false;
     bool touchAsMouse_ = false, mouseButtonDown_ = false;
@@ -121,6 +134,11 @@ class InputController : public QObject {
     bool powerButtonSeenUp_ = false; // it can still be held from switching the GamePad on
     quint64 reports_ = 0;
     double deadZone_ = 0.1;
+    menu::QuickMenu quickMenu_;
+    quint32 gameButtons_ = 0;
+    bool menuCaptured_ = false;
+    bool touchBlocked_ = false; // until a touch that began in the menu ends
+    QElapsedTimer menuClock_;
     QElapsedTimer lastReport_;
     QTimer expiry_;
     VirtualController virtualPad_;

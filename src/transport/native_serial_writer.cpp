@@ -73,13 +73,7 @@ unsigned long NativeSerialWriter::State::writeBlock(const QByteArray& bytes)
         }
         if (error || !pending)
             break;
-        const DWORD wait = WaitForMultipleObjects(InFlight, events, FALSE, 50);
-        if (wait == WAIT_TIMEOUT)
-        {
-            if (std::chrono::steady_clock::now() >= deadline)
-                error = ERROR_TIMEOUT;
-            continue;
-        }
+        WaitForMultipleObjects(InFlight, events, FALSE, 50);
         for (int i = 0; i < InFlight; ++i)
         {
             if (!busy[i] || !HasOverlappedIoCompleted(&operations[i]))
@@ -87,12 +81,15 @@ unsigned long NativeSerialWriter::State::writeBlock(const QByteArray& bytes)
             DWORD written = 0;
             busy[i] = false;
             --pending;
+            ResetEvent(events[i]);
             if (!GetOverlappedResult(handle, &operations[i], &written, FALSE))
                 error = GetLastError();
             else if (written != counts[i])
                 error = ERROR_WRITE_FAULT;
             deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
         }
+        if (!error && std::chrono::steady_clock::now() >= deadline)
+            error = ERROR_TIMEOUT;
     }
     if (pending)
         cancel(busy);
@@ -157,7 +154,10 @@ void NativeSerialWriter::closeSession()
     ++generation_;
     if (state_)
     {
-        state_->stop = true;
+        {
+            std::lock_guard<std::mutex> lock(state_->mutex);
+            state_->stop = true;
+        }
         state_->wake.notify_all();
         if (state_->worker.joinable())
             state_->worker.join();
@@ -177,9 +177,9 @@ qint64 NativeSerialWriter::bytesToWrite() const
 
 qint64 NativeSerialWriter::writeData(const char* data, qint64 size)
 {
-    if (!state_ || failed_ || inFlight_ || size < 0 || size > usb::WorkerBlockBytes)
+    if (!state_ || failed_ || inFlight_ || size < 0)
     {
-        setErrorString("Native USB writer unavailable, busy or block too large");
+        setErrorString("Native USB writer unavailable or busy");
         return -1;
     }
     if (!size)

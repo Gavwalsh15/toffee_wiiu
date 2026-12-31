@@ -43,6 +43,7 @@ ApplicationWindow {
         property bool audioEnabled: true
         property real audioGain: 2.0
         property int gamepadBrightness: 3
+        property bool quickMenu: true
         property string audioDeviceId: ""
     }
     FrontendController { id: frontend }
@@ -72,10 +73,13 @@ ApplicationWindow {
     Binding { target: stream; property: "audioEnabled"; value: userPreferences.audioEnabled }
     Binding { target: stream; property: "audioGain"; value: userPreferences.audioGain }
     Binding { target: stream; property: "gamepadBrightness"; value: userPreferences.gamepadBrightness }
+    Binding { target: stream; property: "quickMenu"; value: userPreferences.quickMenu }
     Binding { target: stream; property: "audioDeviceId"; value: userPreferences.audioDeviceId }
     Connections {
         target: stream
         function onGamepadBrightnessAdjusted(level) { userPreferences.gamepadBrightness = level }
+        function onAudioGainAdjusted(gain) { userPreferences.audioGain = gain }
+        function onAudioEnabledAdjusted(enabled) { userPreferences.audioEnabled = enabled }
     }
     property bool portPicked: false
     function guessPort() {

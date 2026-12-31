@@ -7,6 +7,8 @@
 #define ULAW_BLOCK_BYTES (AUDIO_CHUNK_BYTES / 2u)
 #define ULAW_BIAS 132
 #define ULAW_MAX 32635
+// A block carries these bits flipped, as in A-law.
+#define ULAW_BLOCK_FLIP 0x55
 
 static inline uint8_t ulaw_encode(int16_t sample)
 {
@@ -29,14 +31,14 @@ static inline int16_t ulaw_decode(uint8_t code)
 static inline void ulaw_encode_block(const uint8_t* pcm, uint8_t* out)
 {
     for (size_t i = 0; i < ULAW_BLOCK_BYTES; ++i)
-        out[i] = ulaw_encode((int16_t)(pcm[2 * i] | pcm[2 * i + 1] << 8));
+        out[i] = ulaw_encode((int16_t)(pcm[2 * i] | pcm[2 * i + 1] << 8)) ^ ULAW_BLOCK_FLIP;
 }
 
 static inline void ulaw_decode_block(const uint8_t* in, uint8_t* pcm)
 {
     for (size_t i = 0; i < ULAW_BLOCK_BYTES; ++i)
     {
-        const uint16_t sample = (uint16_t)ulaw_decode(in[i]);
+        const uint16_t sample = (uint16_t)ulaw_decode(in[i] ^ ULAW_BLOCK_FLIP);
         pcm[2 * i] = (uint8_t)sample;
         pcm[2 * i + 1] = (uint8_t)(sample >> 8);
     }

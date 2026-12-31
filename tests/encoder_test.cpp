@@ -28,13 +28,10 @@ std::vector<uint8_t> scene(unsigned seed, int grainRows, int shift = 0)
 
 bool isIdr(const std::vector<uint8_t>& record) { return record[0]; }
 
-ToffeeEncoder encoder()
-{
-    return ToffeeEncoder("fast", std::exp2((SharpestQp - IdrQp) / 6.0f), SharpestQp);
-}
+ToffeeEncoder encoder() { return ToffeeEncoder("fast", SharpestQp); }
 
 // Five still pictures, then another scene.
-std::vector<uint8_t> pictureAfterCut(int grainRows)
+ToffeeEncoder::Picture pictureAfterCut(int grainRows)
 {
     ToffeeEncoder live = encoder();
     auto still = scene(1, grainRows), next = scene(2, grainRows);
@@ -51,18 +48,47 @@ void suddenPictureLeavesRoomForSound()
     // As P pictures these have 40, 56 and more than 64 KB.
     for (int grainRows : {80, 160, 480})
     {
-        const auto record = pictureAfterCut(grainRows);
-        CHECK(record.size() <= ToffeeEncoder::MaxSuddenBytes);
-        CHECK(isIdr(record));
+        const auto cut = pictureAfterCut(grainRows);
+        CHECK(cut.record.size() <= ToffeeEncoder::MaxIdrBytes);
+        CHECK(isIdr(cut.record));
+        CHECK(cut.qp >= IdrQp);
     }
+}
+
+// Black and white blocks in the upper half, whose edges take many bits at any QP.
+std::vector<uint8_t> blocks(int size)
+{
+    std::vector<uint8_t> pixels(I420_BYTES, 128);
+    for (int y = 0; y < int(HEIGHT); ++y)
+        for (int x = 0; x < int(WIDTH); ++x)
+        {
+            unsigned noise = unsigned(x / size) * 73856093u ^ unsigned(y / size) * 19349663u;
+            noise = (noise ^ (noise >> 13)) * 1274126177u;
+            pixels[size_t(y) * WIDTH + size_t(x)] =
+                y < int(HEIGHT) / 2 && (noise >> 16 & 1) ? 235 : 16;
+        }
+    return pixels;
+}
+
+void requestedIdrGetsCoarserToFit()
+{
+    auto easy = scene(1, 0), hard = blocks(3);
+    ToffeeEncoder live = encoder();
+    CHECK(live.encode(easy, true).qp == IdrQp);
+
+    const auto fitted = live.encode(hard, true);
+    CHECK(isIdr(fitted.record));
+    CHECK(fitted.qp > IdrQp);
+    CHECK(fitted.record.size() <= ToffeeEncoder::MaxIdrBytes || fitted.qp == MAX_PICTURE_QP);
 }
 
 // An IDR is coarser, so whatever is small enough stays a P picture.
 void smallerPicturesStayP()
 {
     const auto cut = pictureAfterCut(0);
-    CHECK(cut.size() > ToffeeEncoder::MaxSuddenBytes / 2);
-    CHECK(!isIdr(cut));
+    CHECK(cut.record.size() > ToffeeEncoder::MaxSuddenBytes / 2);
+    CHECK(!isIdr(cut.record));
+    CHECK(cut.qp == SharpestQp);
 
     ToffeeEncoder live = encoder();
     auto first = scene(1, 160);
@@ -70,7 +96,7 @@ void smallerPicturesStayP()
     for (int i = 1; i <= 10; ++i)
     {
         auto moved = scene(1, 160, i * 2);
-        CHECK(!isIdr(live.encode(moved, false, 20)));
+        CHECK(!isIdr(live.encode(moved, false, 20).record));
     }
 }
 } // namespace
@@ -78,6 +104,7 @@ void smallerPicturesStayP()
 int main()
 {
     suddenPictureLeavesRoomForSound();
+    requestedIdrGetsCoarserToFit();
     smallerPicturesStayP();
     return test::failures ? 1 : 0;
 }

@@ -11,7 +11,6 @@ None of these are committed to a release.
 
 | Feature | What it would offer |
 | --- | --- |
-| Covered-window capture | Capture a window that is minimised or has other windows on top of it. |
 | Rotated display capture | Capture displays set to a rotated orientation. |
 | Virtual display refresh rate | Pick the extra monitor's refresh rate as well as its size. |
 | Audio/video sync | A delay setting to line up sound and picture. |

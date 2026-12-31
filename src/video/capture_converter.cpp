@@ -40,6 +40,22 @@ QByteArray i420(const QImage& image)
     }
     return output;
 }
+QByteArray i420(QImage image, const MenuView* view)
+{
+    if (view)
+        drawMenu(image, *view);
+    return i420(image);
+}
+void CaptureConverter::setOverlay(std::shared_ptr<const MenuView> view)
+{
+    std::lock_guard<std::mutex> lock(overlayMutex_);
+    overlay_ = std::move(view);
+}
+std::shared_ptr<const MenuView> CaptureConverter::overlay() const
+{
+    std::lock_guard<std::mutex> lock(overlayMutex_);
+    return overlay_;
+}
 PreparedCapture CaptureConverter::prepare(const QImage& image, quint64 serial)
 {
     if (image.isNull())
@@ -47,7 +63,8 @@ PreparedCapture CaptureConverter::prepare(const QImage& image, quint64 serial)
         cached_ = {};
         return {};
     }
-    if (!cached_.pixels.isEmpty() && serial == serial_)
+    const auto menu = overlay();
+    if (!cached_.pixels.isEmpty() && serial == serial_ && menu == cachedOverlay_)
     {
         auto result = cached_;
         result.sourceUs = result.convertUs = 0;
@@ -58,13 +75,15 @@ PreparedCapture CaptureConverter::prepare(const QImage& image, quint64 serial)
     timer.start();
     PreparedCapture result;
     result.image = CaptureSource::fit(image);
-    result.pixels = i420(result.image);
+    result.pixels = i420(result.image, menu.get());
+    result.menuShown = menu != nullptr;
     result.convertUs = timer.nsecsElapsed() / 1000;
     result.sourceSize = image.size();
     if (!result.pixels.isEmpty())
     {
         cached_ = result;
         serial_ = serial;
+        cachedOverlay_ = menu;
     }
     return result;
 }

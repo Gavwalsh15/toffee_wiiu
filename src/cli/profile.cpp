@@ -1,5 +1,8 @@
 #include "profile.h"
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QSaveFile>
 #include <QStandardPaths>
 
 namespace cli {
@@ -77,6 +80,73 @@ ConfigFile parseConfig(const QString& text)
     return config;
 }
 
+QString withProfile(const QString& existing, const QString& name, const QList<Entry>& entries)
+{
+    const bool isDefault = name == DefaultSection;
+    QStringList kept;
+    bool inTarget = false, implicitTarget = isDefault, sawHeader = false;
+    for (QString line : existing.split('\n'))
+    {
+        if (line.endsWith('\r'))
+            line.chop(1);
+        const QString trimmed = line.trimmed();
+        if (trimmed.startsWith('[') && trimmed.endsWith(']'))
+        {
+            sawHeader = true;
+            implicitTarget = false;
+            inTarget = trimmed.mid(1, trimmed.size() - 2).trimmed().toLower() == name;
+            if (inTarget)
+                continue;
+        } else if (inTarget)
+            continue;
+        else if (implicitTarget && !sawHeader && trimmed.contains('=') &&
+                 !trimmed.startsWith('#') && !trimmed.startsWith(';'))
+            continue;
+        kept << line;
+    }
+    while (!kept.isEmpty() && kept.last().trimmed().isEmpty())
+        kept.removeLast();
+
+    QString text = kept.join('\n');
+    if (!text.isEmpty())
+        text += "\n\n";
+    text += "[" + name + "]\n";
+    for (const Entry& entry : entries)
+    {
+        const bool quote = entry.value.contains(' ');
+        text += entry.key + " = " + (quote ? "\"" + entry.value + "\"" : entry.value) + "\n";
+    }
+    return text;
+}
+
+bool saveProfile(const QString& path, const QString& name, const QList<Entry>& entries,
+                 QString& error)
+{
+    QString existing;
+    QFile file(path);
+    if (file.open(QIODevice::ReadOnly | QIODevice::Text))
+    {
+        existing = QString::fromUtf8(file.readAll());
+        file.close();
+    }
+    const QString text = withProfile(existing, name, entries);
+    const ConfigFile check = parseConfig(text);
+    if (!check.error.isEmpty())
+    {
+        error = QString("%1, %2").arg(path, check.error);
+        return false;
+    }
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    QSaveFile out(path);
+    if (!out.open(QIODevice::WriteOnly | QIODevice::Text) || out.write(text.toUtf8()) < 0 ||
+        !out.commit())
+    {
+        error = "Cannot write the config file " + path;
+        return false;
+    }
+    return true;
+}
+
 QString defaultConfigPath()
 {
     return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/config.ini";
@@ -86,6 +156,12 @@ QString configPath(const QStringList& arguments)
 {
     const QString given = argumentValue(arguments, "config");
     return given.isEmpty() ? defaultConfigPath() : given;
+}
+
+// --display and --window choose the same thing.
+static bool choosesSource(const QString& argument)
+{
+    return argument.startsWith("--display=") || argument.startsWith("--window=");
 }
 
 bool expandProfile(QStringList& arguments, const QList<QCommandLineOption>& valid,
@@ -122,6 +198,7 @@ bool expandProfile(QStringList& arguments, const QList<QCommandLineOption>& vali
     QStringList added;
     for (const QString& name : {QString(DefaultSection), wanted})
     {
+        QStringList layer;
         for (const Entry& entry : config.sections.value(name))
         {
             const QString where = QString("%1, line %2").arg(path).arg(entry.line);
@@ -144,7 +221,7 @@ bool expandProfile(QStringList& arguments, const QList<QCommandLineOption>& vali
             const QString flag = "--" + option->names().constFirst();
             if (!option->valueName().isEmpty())
             {
-                added << flag + "=" + entry.value;
+                layer << flag + "=" + entry.value;
                 continue;
             }
             bool on = false;
@@ -155,11 +232,19 @@ bool expandProfile(QStringList& arguments, const QList<QCommandLineOption>& vali
                 return false;
             }
             if (on)
-                added << flag;
+                layer << flag;
+            else
+                added.removeAll(flag);
         }
+        if (std::any_of(layer.cbegin(), layer.cend(), choosesSource))
+            added.removeIf(choosesSource);
+        added << layer;
         if (wanted.isEmpty() || wanted == DefaultSection)
             break;
     }
+    if (!argumentValue(arguments, "display").isEmpty() ||
+        !argumentValue(arguments, "window").isEmpty())
+        added.removeIf(choosesSource);
     for (int i = 0; i < added.size(); ++i)
         arguments.insert(1 + i, added[i]);
     return true;

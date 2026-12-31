@@ -277,9 +277,9 @@ QByteArray DsuServer::slotInfo() const
 
 QByteArray DsuServer::padData()
 {
-    const quint32 buttons = input_->buttons();
+    const quint32 buttons = input_->gameButtons();
     auto has = [&](quint32 mask) { return (buttons & mask) != 0; };
-    const auto axes = input_->rawAxes();
+    const auto axes = input_->gameRawAxes();
     Writer w;
     w.bytes = slotInfo();
     w.u8(1); // active
@@ -298,7 +298,7 @@ QByteArray DsuServer::padData()
     // R2, L2.
     for (const auto mask : {Left, Down, Right, Up, PadY, PadB, PadA, PadX, R, L, ZR, ZL})
         w.u8(has(mask) ? 255 : 0);
-    const bool touching = input_->touchActive();
+    const bool touching = input_->gameTouchActive();
     if (touching && !wasTouching_)
         touchId_ = (touchId_ + 1) & 0xFF;
     wasTouching_ = touching;
@@ -315,7 +315,7 @@ QByteArray DsuServer::padData()
     w.f32(float(accel.value(1).toDouble()));  // x
     w.f32(float(accel.value(2).toDouble()));  // y
     w.f32(float(-accel.value(0).toDouble())); // z
-    const auto gyro = input_->gyro();
+    const auto gyro = input_->gameGyro();
     w.f32(float(gyro.value(1).toDouble()));  // pitch
     w.f32(float(-gyro.value(2).toDouble())); // yaw
     w.f32(float(-gyro.value(0).toDouble())); // roll

@@ -25,6 +25,7 @@ namespace {
 constexpr REFERENCE_TIME BufferDuration = 1000000;
 constexpr auto PollInterval = std::chrono::milliseconds(2);
 constexpr auto RetryInterval = std::chrono::milliseconds(1000);
+constexpr auto FallbackProbeInterval = std::chrono::milliseconds(2000);
 constexpr PROPERTYKEY FriendlyNameKey = {{0xa45c254e, 0xdf1c, 0x4efd,
                                           {0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0}}, 14};
 
@@ -36,6 +37,37 @@ inline int16_t boost(int16_t sample, float gain)
     const float y =
         magnitude <= Knee ? magnitude : Knee + (1.0f - Knee) * std::tanh((magnitude - Knee) / (1.0f - Knee));
     return int16_t(std::lround(std::copysign(y, x) * 32767.0f));
+}
+
+// foundId is the ID of the endpoint opened: `id` if it is active, else the one named `name`.
+HRESULT openChosen(IMMDeviceEnumerator* enumerator, const QString& id, const QString& name,
+                   Com<IMMDevice>& device, QString& foundId)
+{
+    const std::wstring wideId = id.toStdWString();
+    DWORD state = 0;
+    if (SUCCEEDED(enumerator->GetDevice(wideId.c_str(), device.put())) &&
+        SUCCEEDED(device->GetState(&state)) && state == DEVICE_STATE_ACTIVE)
+    {
+        foundId = id;
+        return S_OK;
+    }
+    if (!name.isEmpty())
+    {
+        for (const auto& item : AudioCapture::devices())
+        {
+            const auto entry = item.toMap();
+            if (!entry.value("name").toString().contains(name, Qt::CaseInsensitive))
+                continue;
+            const std::wstring replacement = entry.value("id").toString().toStdWString();
+            if (SUCCEEDED(enumerator->GetDevice(replacement.c_str(), device.put())))
+            {
+                foundId = entry.value("id").toString();
+                return S_OK;
+            }
+            break;
+        }
+    }
+    return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
 }
 } // namespace
 
@@ -103,7 +135,7 @@ void AudioCapture::run()
     timeBeginPeriod(1);
     QByteArray pending;
     bool reported = false;
-    bool fallbackReported = false;
+    bool onFallback = false;
     while (!stop_)
     {
         Com<IMMDeviceEnumerator> enumerator;
@@ -128,38 +160,25 @@ void AudioCapture::run()
                 hr = enumerator->GetDefaultAudioEndpoint(eRender, eConsole, device.put());
             else
             {
-                const std::wstring id = deviceId_.toStdWString();
-                hr = enumerator->GetDevice(id.c_str(), device.put());
-                if (FAILED(hr))
+                QString foundId;
+                hr = openChosen(enumerator.p, deviceId_, deviceName_, device, foundId);
+                if (SUCCEEDED(hr))
                 {
-                    bool resolved = false;
-                    if (!deviceName_.isEmpty())
+                    if (foundId != deviceId_)
                     {
-                        for (const auto& item : devices())
-                        {
-                            const auto entry = item.toMap();
-                            if (entry.value("name").toString().contains(deviceName_, Qt::CaseInsensitive))
-                            {
-                                const std::wstring replacement = entry.value("id").toString().toStdWString();
-                                hr = enumerator->GetDevice(replacement.c_str(), device.put());
-                                if (SUCCEEDED(hr))
-                                {
-                                    deviceId_ = entry.value("id").toString();
-                                    fallbackReported = false;
-                                    emit failed("Playback device endpoint changed; reconnected to " + deviceName_ + ".");
-                                    resolved = true;
-                                }
-                                break;
-                            }
-                        }
-                    }
-                    if (!resolved)
-                    {
-                        if (!fallbackReported)
-                            emit failed("Selected playback device is unavailable; using the Windows default device.");
-                        fallbackReported = true;
-                        hr = enumerator->GetDefaultAudioEndpoint(eRender, eConsole, device.put());
-                    }
+                        deviceId_ = foundId;
+                        emit failed("Playback device endpoint changed; reconnected to " +
+                                    deviceName_ + ".");
+                    } else if (onFallback)
+                        emit failed("Selected playback device is back; reconnected.");
+                    onFallback = false;
+                } else
+                {
+                    if (!onFallback)
+                        emit failed("Selected playback device is unavailable; using the Windows "
+                                    "default device.");
+                    onFallback = true;
+                    hr = enumerator->GetDefaultAudioEndpoint(eRender, eConsole, device.put());
                 }
             }
         }
@@ -188,8 +207,17 @@ void AudioCapture::run()
         }
         reported = false;
         pending.clear();
+        auto lastProbe = std::chrono::steady_clock::now();
         while (!stop_ && SUCCEEDED(hr))
         {
+            if (onFallback && std::chrono::steady_clock::now() - lastProbe >= FallbackProbeInterval)
+            {
+                lastProbe = std::chrono::steady_clock::now();
+                Com<IMMDevice> chosen;
+                QString foundId;
+                if (SUCCEEDED(openChosen(enumerator.p, deviceId_, deviceName_, chosen, foundId)))
+                    break;
+            }
             UINT32 frames = 0;
             while (SUCCEEDED(hr = capture->GetNextPacketSize(&frames)) && frames)
             {

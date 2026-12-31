@@ -11,6 +11,7 @@ InputController::InputController(QObject* parent) : QObject(parent)
     expiry_.setInterval(50);
     connect(&expiry_, &QTimer::timeout, this, &InputController::expire);
     expiry_.start();
+    menuClock_.start();
     connect(&virtualPad_, &VirtualController::stateChanged, this, &InputController::changed);
     connect(&virtualPad_, &VirtualController::rumble, this, &InputController::rumbleRequested);
 }
@@ -34,6 +35,16 @@ QVariantList InputController::axes() const
     }
     return values;
 }
+QVariantList InputController::gameAxes() const
+{
+    return menuCaptured_ ? QVariantList{0.0, 0.0, 0.0, 0.0} : axes();
+}
+QVariantList InputController::gameRawAxes() const
+{
+    using gamepad::StickCentre;
+    return menuCaptured_ ? QVariantList{StickCentre, StickCentre, StickCentre, StickCentre}
+                         : rawAxes();
+}
 void InputController::setDeadZone(double value)
 {
     value = std::clamp(value, 0.0, 0.3);
@@ -49,7 +60,7 @@ void InputController::setTouchAsMouse(bool value)
     touchAsMouse_ = value;
     if (!value)
         updateMouse(false);
-    else if (touchActive_)
+    else if (gameTouchActive())
         updateMouse(true);
     emit changed();
 }
@@ -151,7 +162,9 @@ void InputController::clear()
     touchX_ = touchY_ = 0;
     std::fill(std::begin(accel_), std::end(accel_), 0);
     std::fill(std::begin(gyro_), std::end(gyro_), 0);
-    buttons_ = 0;
+    buttons_ = gameButtons_ = 0;
+    quickMenu_.reset();
+    menuCaptured_ = touchBlocked_ = false;
     power_ = batteryRaw_ = volume_ = 0;
     batteryLevel_ = 0;
     powerButtonSeenUp_ = false;
@@ -213,6 +226,18 @@ void InputController::updatePower(const QByteArray& report)
     powerButtonSeenUp_ = powerButtonSeenUp_ || !held;
     setPowerButton(held && powerButtonSeenUp_);
 }
+void InputController::updateQuickMenu()
+{
+    const auto sticks = axes();
+    std::vector<menu::Action> actions;
+    const auto output = quickMenu_.update(buttons_, {sticks[0].toDouble(), sticks[1].toDouble()},
+                                          menuClock_.elapsed(), actions);
+    gameButtons_ = output.buttons;
+    menuCaptured_ = output.captured;
+    touchBlocked_ = menuCaptured_ || (touchBlocked_ && touchActive_);
+    for (const auto& action : actions)
+        emit menuActionRequested(action);
+}
 bool InputController::report(quint32 sequence, const QByteArray& report)
 {
     if (report.size() != BRIDGE_INPUT_REPORT_BYTES)
@@ -223,7 +248,7 @@ bool InputController::report(quint32 sequence, const QByteArray& report)
     buttons_ = (quint32(quint8(report[offset::ButtonsHigh])) << 16) |
                (quint32(quint8(report[offset::ButtonsMid])) << 8) |
                quint8(report[offset::ButtonsLow]);
-    if (buttons_ & gamepad::Home)
+    if ((buttons_ & gamepad::Home) && !menuCaptured_)
     {
         const quint32 pressed = buttons_ & ~before;
         if (pressed & gamepad::Plus)
@@ -255,8 +280,9 @@ bool InputController::report(quint32 sequence, const QByteArray& report)
                          (((quint8(report[41]) >> 4) & 7) << 6) |
                          (((quint8(report[43]) >> 4) & 7) << 9);
     touchActive_ = pressure != 0;
-    updateMouse(touchActive_);
-    virtualPad_.update(buttons_, axes());
+    updateQuickMenu();
+    updateMouse(gameTouchActive());
+    virtualPad_.update(gameButtons_, gameAxes());
     sequence_ = sequence;
     haveSequence_ = true;
     active_ = true;

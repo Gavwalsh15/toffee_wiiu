@@ -68,11 +68,11 @@ QString windowsDisplayName(const QScreen* screen)
 }
 } // namespace
 
-void CaptureSource::startNative(const QString& device, NativeCapture::Crop crop)
+void CaptureSource::startNative(NativeCapture::Source source)
 {
     const auto generation = nativeGeneration_;
     native_.start(
-        device, [this](QImage image) { publish(std::move(image)); },
+        std::move(source), [this](QImage image) { publish(std::move(image)); },
         [this, generation](QString error) {
             QMetaObject::invokeMethod(
                 this,
@@ -83,10 +83,12 @@ void CaptureSource::startNative(const QString& device, NativeCapture::Crop crop)
                     emit failed(error);
                 },
                 Qt::QueuedConnection);
-        },
-        std::move(crop));
+        });
 }
-void CaptureSource::startNativeCapture(QScreen* screen) { startNative(windowsDisplayName(screen)); }
+void CaptureSource::startNativeCapture(QScreen* screen)
+{
+    startNative({windowsDisplayName(screen)});
+}
 namespace {
 bool cloaked(HWND window)
 {
@@ -126,27 +128,12 @@ BOOL CALLBACK collectWindow(HWND window, LPARAM parameter)
 } // namespace
 bool CaptureSource::startWindowCapture(quintptr handle)
 {
-    const auto window = reinterpret_cast<HWND>(handle);
-    if (!IsWindow(window))
+    if (!IsWindow(reinterpret_cast<HWND>(handle)))
     {
         emit failed("That window has closed; refresh the list.");
         return false;
     }
-    MONITORINFOEXW monitor{};
-    monitor.cbSize = sizeof(monitor);
-    if (!GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor))
-        return false;
-    const QPoint origin(monitor.rcMonitor.left, monitor.rcMonitor.top);
-    startNative(
-        QString::fromWCharArray(monitor.szDevice),
-        [window, origin](QRect& region) {
-            RECT bounds{};
-            if (!IsWindow(window) || IsIconic(window) || !windowBounds(window, bounds))
-                return false;
-            region = QRect(bounds.left - origin.x(), bounds.top - origin.y(),
-                           bounds.right - bounds.left, bounds.bottom - bounds.top);
-            return true;
-        });
+    startNative({{}, handle});
     return true;
 }
 QVariantList CaptureSource::refresh(int mode)

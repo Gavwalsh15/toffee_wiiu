@@ -17,8 +17,8 @@ typedef struct {
 void pairing_ap_start(const uint8_t ap_mac[6], int channel, wifi_promiscuous_cb_t receive_callback,
                       pairing_network_t* network);
 
-/* wps_active: pairing_ap_start ran first, so its WPS registrar and vendor elements must be torn
- * down. */
+/* wps_active: pairing_ap_start ran first, so its receive callback, WPS registrar and vendor
+ * elements must be torn down. */
 uint8_t operational_ap_start(const pairing_network_t* network, bool wps_active);
 
 /* The pairing code (common/wire_limits.h) while the pairing network is up, or -1. */

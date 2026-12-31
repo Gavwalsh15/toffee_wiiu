@@ -29,9 +29,15 @@ flowchart LR
 
 The release firmware is built for and tested on the
 [**Waveshare ESP32-C5-Zero**](https://www.waveshare.com/product/esp32-related/boards-kits/esp32-c5/esp32-c5-zero.htm),
-and switches on its onboard antenna. Other ESP32-C5 boards should work but are untested; for one
-with a different antenna arrangement, such as the ESP32-C5 mini kit, build the firmware with
-`CONFIG_ZERO_BOARD` off (see [building.md](building.md#firmware-options)).
+and switches on its onboard antenna.
+
+The same firmware works on the **Waveshare ESP32-C5-MINI-KIT-U**, as
+[reported by a user](https://github.com/Gavwalsh15/toffee_wiiu/issues/28). That board has no antenna
+of its own, so attach one to its IPEX connector. Toffee's antenna setting has no effect on it.
+
+Other ESP32-C5 boards should work but are untested, including the mini kit with an onboard antenna.
+On a board that uses GPIO26 for something else, build the firmware with `CONFIG_ZERO_BOARD` off (see
+[building.md](building.md#firmware-options)).
 
 Use the board's native **USB Serial/JTAG** port, the one wired straight to the chip rather than
 through a USB-to-serial chip. It usually shows in Windows as "USB Serial Device".
@@ -70,8 +76,10 @@ run `toffee-cli pair`), then repeat the steps above. Each time, Toffee picks a n
 
 1. On **Connect**, choose a **Source**:
    - **Display capture** streams a whole monitor. It's the smoothest option.
-   - **Window capture** streams one window, which has to stay visible: a minimised or covered
-     window can't be captured.
+   - **Window capture** streams one window, even with other windows on top of it. While it is
+     minimised, the GamePad keeps its last picture. Some programs, such as web browsers, stop
+     drawing once they are fully covered. It needs Windows 10 version 1903 or later; before
+     Windows 11, Windows draws a yellow border around the window.
    - **Interactive demo** is a test picture for checking the connection.
 2. Press **Start stream**.
 
@@ -98,6 +106,29 @@ Turn on **Extra monitor** in Settings, and pick its **Monitor size**. Windows ge
 the right of your others, and Toffee captures it. The first time, **Install the driver** installs
 the open-source [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver)
 built into Toffee (Windows asks for permission). Arrange the monitor in Windows **Display settings**.
+
+### Start at login
+
+To stream without opening the app, save your options as a profile and start `toffee-cli` at login:
+
+```
+toffee-cli profiles save tv --display 1 --audio-gain 3
+toffee-cli autostart install --profile tv
+```
+
+It waits for the bridge, the display and the playback device if they are not there yet, and tries
+again if it loses one. `toffee-cli autostart remove` undoes it. See [framework.md](framework.md)
+for the options.
+
+### Quick menu
+
+While streaming, hold **HOME** for about a second to open a menu on the GamePad with brightness,
+volume, rumble and mute. Left and right choose a tile, up and down change it, **A** switches rumble
+and mute, and **B** or **HOME** closes it. The left stick works too. Games get no input while the
+menu is open, and it closes by itself after 10 seconds.
+
+With the menu on, a short press of HOME reaches the game when the button is let go, and a long one
+does not reach it. Turn off **Settings → Quick menu** for a game that needs HOME held down.
 
 ### Xbox controller for games
 

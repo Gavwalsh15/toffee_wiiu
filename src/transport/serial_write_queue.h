@@ -27,6 +27,7 @@ class SerialWriteQueue : public QObject {
 
   private:
     void pump();
+    qsizetype blockEnd() const;
     void reject(const QString& message);
     void completed(qint64 bytes);
     struct Marker {
@@ -41,8 +42,7 @@ class SerialWriteQueue : public QObject {
     QByteArray pending_;
     QList<qsizetype> ends_;
     qsizetype urgentEnd_ = 0; // where the last urgent record in pending_ ends, 0 without one
-    bool headStarts_ = true; // pending_ begins with a record nothing of which was written
-    qsizetype offset_ = 0;
+    qsizetype offset_ = 0;    // always where a record starts
     QString error_;
     bool pumping_ = false;
 };

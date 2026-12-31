@@ -115,8 +115,8 @@ class SessionLifecycle {
 
 class PictureSizeControl {
   public:
-    static constexpr qsizetype FrameBytes = 11 * 1024; 
-    static constexpr qsizetype SavedBytes = 8 * 1024;
+    static constexpr qsizetype FrameBytes = 8 * 1024;
+    static constexpr qsizetype SavedBytes = 16 * 1024;
     static constexpr int CalmPictures = 4;
 
     void begin(int sharpestQp)
@@ -126,27 +126,23 @@ class PictureSizeControl {
         credit_ = SavedBytes;
     }
     int qp() const { return qp_; }
-    void encoded(qsizetype bytes, bool idr)
+    void encoded(qsizetype bytes, bool idr, int qp)
     {
         if (bytes <= 0)
             return;
-        credit_ = std::min(SavedBytes, credit_ + FrameBytes - bytes);
-        // IDR pictures have their own quantizer, so their size says little about the next P.
+        credit_ = std::clamp(credit_ + FrameBytes - bytes, -SavedBytes, SavedBytes);
         if (idr)
         {
-            credit_ = std::max<qsizetype>(credit_, 0);
-            return;
-        }
-        if (credit_ < 0)
-        {
-            // Size roughly halves for every 6 QP.
-            raise(int(std::ceil(6 * std::log2(1.0 + double(-credit_) / FrameBytes))));
-            credit_ = 0;
-        } else if (credit_ == SavedBytes && ++calm_ >= CalmPictures)
-        {
+            // Size roughly halves for every 4 QP.
+            const double halvings = std::log2(double(FrameBytes) / double(bytes));
             calm_ = 0;
-            qp_ = std::max(sharpest_, qp_ - 1);
-        }
+            qp_ = std::max(sharpest_, qp - std::max(0, int(4 * halvings)));
+        } else if (credit_ < 0 && bytes > FrameBytes)
+            raise(int(std::ceil(6 * std::log2(1.0 + double(-credit_) / FrameBytes))));
+        else if (credit_ == SavedBytes && bytes <= FrameBytes / 4)
+            sharpen((qp_ - 16) / 6);
+        else if (credit_ == SavedBytes && bytes <= FrameBytes / 2 && ++calm_ >= CalmPictures)
+            sharpen(1);
     }
 
   private:
@@ -154,6 +150,11 @@ class PictureSizeControl {
     {
         calm_ = 0;
         qp_ = std::min(toffee::video::MAX_PICTURE_QP, qp_ + std::max(1, steps));
+    }
+    void sharpen(int steps)
+    {
+        calm_ = 0;
+        qp_ = std::max(sharpest_, qp_ - std::max(1, steps));
     }
     qsizetype credit_ = SavedBytes;
     int sharpest_ = 32, qp_ = 32, calm_ = 0;

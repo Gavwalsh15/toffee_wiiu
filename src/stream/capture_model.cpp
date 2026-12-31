@@ -20,6 +20,10 @@ FramePreparer::~FramePreparer()
     thread_.quit();
     thread_.wait();
 }
+void FramePreparer::setMenu(std::shared_ptr<const video::MenuView> view)
+{
+    worker_->converter.setOverlay(std::move(view));
+}
 void FramePreparer::request(FrameRequest request, std::function<void(PreparedFrame)> complete)
 {
     const auto generation = generation_.load();
@@ -47,6 +51,7 @@ void FramePreparer::request(FrameRequest request, std::function<void(PreparedFra
                 frame.sourceUs = prepared.sourceUs;
                 frame.convertUs = prepared.convertUs;
                 frame.reused = prepared.reused;
+                frame.menuShown = prepared.menuShown;
                 frame.sourceSize = prepared.sourceSize;
                 frame.serial = snapshot.serial;
                 frame.publishedUs = snapshot.publishedUs;
@@ -54,10 +59,12 @@ void FramePreparer::request(FrameRequest request, std::function<void(PreparedFra
             {
                 frame.image = frame.capture ? request.frozenImage : video::render(request.scene);
                 frame.sourceUs = stages.nsecsElapsed() / 1000;
-                if (frame.capture && frame.frozen && !request.frozenPixels.isEmpty())
+                const auto menu = worker_->converter.overlay();
+                frame.menuShown = menu != nullptr;
+                if (frame.capture && !menu && !request.frozenPixels.isEmpty())
                     frame.pixels = request.frozenPixels;
                 else if (!frame.image.isNull())
-                    frame.pixels = video::i420(frame.image);
+                    frame.pixels = video::i420(frame.image, menu.get());
                 frame.convertUs = stages.nsecsElapsed() / 1000 - frame.sourceUs;
             }
             frame.workerDone = pacing::nowUs();

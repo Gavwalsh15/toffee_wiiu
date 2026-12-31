@@ -4,12 +4,14 @@
 #include "stream/stream_controller.h"
 #include "common/wire_limits.h"
 #include "app/config.h"
+#include "autostart.h"
 #include "commands.h"
 #include "profile.h"
 #include "transport/device_transport.h"
 #include <QCommandLineParser>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QDateTime>
 #include <QElapsedTimer>
 #include <QGuiApplication>
@@ -17,6 +19,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
+#include <QStringDecoder>
 #include <QTextStream>
 #include <QTimer>
 #include <optional>
@@ -27,16 +30,50 @@ enum ExitCode { Ok = 0, Failed = 1, Usage = 2, NoDevice = 3, NoSource = 4 };
 
 const char* const Version = app::config::APP_VERSION;
 constexpr double Pi = 3.14159265358979;
+constexpr int RetryMs = 2000; // between attempts to find a bridge or source
+
+// Writes UTF-8 to a console as Unicode, whatever its code page.
+class ConsoleDevice : public QIODevice {
+  public:
+    explicit ConsoleDevice(HANDLE console) : console_(console) { open(WriteOnly | Unbuffered); }
+
+  protected:
+    qint64 readData(char*, qint64) override { return -1; }
+    qint64 writeData(const char* data, qint64 size) override
+    {
+        const QString text = decoder_(QByteArrayView(data, size));
+        DWORD written = 0;
+        const bool done =
+            WriteConsoleW(console_, text.utf16(), DWORD(text.size()), &written, nullptr);
+        return done ? size : -1;
+    }
+
+  private:
+    const HANDLE console_;
+    QStringDecoder decoder_{QStringDecoder::Utf8};
+};
+
+// UTF-8 when the output goes to a file or a pipe.
+QTextStream& textStream(QTextStream& stream, DWORD handle)
+{
+    const HANDLE console = GetStdHandle(handle);
+    DWORD mode = 0;
+    if (GetConsoleMode(console, &mode))
+        stream.setDevice(new ConsoleDevice(console));
+    return stream;
+}
 
 QTextStream& out()
 {
-    static QTextStream stream(stdout);
+    static QTextStream file(stdout);
+    static QTextStream& stream = textStream(file, STD_OUTPUT_HANDLE);
     return stream;
 }
 
 QTextStream& err()
 {
-    static QTextStream stream(stderr);
+    static QTextStream file(stderr);
+    static QTextStream& stream = textStream(file, STD_ERROR_HANDLE);
     return stream;
 }
 
@@ -72,7 +109,9 @@ Commands:
   input      Print the GamePad's input as it arrives
   dsu        Serve GamePad input over DSU without streaming
   pair       Make the bridge forget its GamePad and wait for a new one to pair
-  profiles   Show the config file and the profiles in it
+  profiles   Show the config file and the profiles in it, or save one:
+             profiles save <name> [options]
+  autostart  Start toffee-cli when you log in: autostart install|remove|status
   help       Show this text
 
 Run "toffee-cli <command> --help" for a command's options.
@@ -199,24 +238,22 @@ bool selectSource(StreamController& stream, int mode, const QString& wanted)
         stream.refreshCaptureTargets();
     const auto targets = stream.captureTargets();
     static const QRegularExpression digits("^\\d+$");
-    if (digits.match(wanted).hasMatch())
-    {
-        const int index = wanted.toInt();
-        if (index >= targets.size())
-            return false;
-        stream.setCaptureTarget(index);
-        return true;
-    }
-    for (int i = 0; i < targets.size(); ++i)
+    const bool number = digits.match(wanted).hasMatch();
+    const bool window = mode == video::Scene::WindowCapture;
+    int found = -1;
+    for (int i = 0; i < targets.size() && found < 0 && (window || !number); ++i)
     {
         const QString label = targets[i].toMap().value("label").toString();
+        // cmd.exe shows the running command in its window's title.
+        if (window && label.contains("toffee-cli", Qt::CaseInsensitive))
+            continue;
         if (label.contains(wanted, Qt::CaseInsensitive))
-        {
-            stream.setCaptureTarget(i);
-            return true;
-        }
+            found = i;
     }
-    return false;
+    if (found < 0 && number && wanted.toInt() < targets.size())
+        found = wanted.toInt();
+    stream.setCaptureTarget(found);
+    return found >= 0;
 }
 
 QList<QCommandLineOption> profileOptions()
@@ -233,29 +270,40 @@ QCommandLineOption antennaOption()
 QList<QCommandLineOption> sessionOptions(bool streaming)
 {
     QList<QCommandLineOption> options = profileOptions();
-    options << QCommandLineOption{"port", "Serial port of the bridge (default: find it)", "name"}
-            << QCommandLineOption{"json", "Print events as JSON lines"}
-            << QCommandLineOption{"dsu", "Serve input over DSU on 127.0.0.1 for any DSU client"}
-            << QCommandLineOption{"dsu-port", "DSU port (default 26760)", "port", "26760"}
-            << QCommandLineOption{"brightness", "GamePad screen brightness, 1 to 5 (default 3)",
-                                  "level", "3"}
-            << antennaOption();
+    options
+        << QCommandLineOption{"port", "Serial port of the bridge (default: find it)", "name"}
+        << QCommandLineOption{"json", "Print events as JSON lines"}
+        << QCommandLineOption{"dsu", "Serve input over DSU on 127.0.0.1 for any DSU client"}
+        << QCommandLineOption{"dsu-port", "DSU port (default 26760)", "port", "26760"}
+        << QCommandLineOption{"brightness", "GamePad screen brightness, 1 to 5 (default 3)",
+                              "level", "3"}
+        << QCommandLineOption{"keep-going",
+                              "Wait for the bridge and the source, and carry on after losing them"}
+        << QCommandLineOption{"background", "Close the console window, for starting at login"}
+        << antennaOption();
     if (streaming)
         options
-            << QCommandLineOption{"display", "Display to stream: index or part of its name", "display"}
+            << QCommandLineOption{"display", "Display to stream: index or part of its name",
+                                  "display"}
             << QCommandLineOption{"window", "Window to stream: part of its title", "title"}
             << QCommandLineOption{"no-audio", "Do not send PC audio"}
-            << QCommandLineOption{"audio-gain", "Audio volume boost, 0.5 to 4 (default 2)", "gain", "2"}
+            << QCommandLineOption{"audio-gain", "Audio volume boost, 0.5 to 4 (default 2)", "gain",
+                                  "2"}
             << QCommandLineOption{"audio-device",
                                   "Playback device name or endpoint ID (default follows Windows)",
                                   "device"}
+            << QCommandLineOption{"menu",
+                                  "What holding HOME shows, in order: brightness, volume, rumble, "
+                                  "mute; or off (default: all four)",
+                                  "items"}
             << QCommandLineOption{"touch-mouse", "Let the GamePad's touch screen move the mouse"}
             << QCommandLineOption{"virtual-pad",
                                   "Present the GamePad to Windows as an Xbox 360 controller"}
             << QCommandLineOption{"xbox-layout", "With --virtual-pad: bottom button is A"}
             << QCommandLineOption{"seconds", "Stop after this many seconds", "n"}
             << QCommandLineOption{"source-wait",
-                                  "Seconds to wait for the window to appear (default 30)", "n", "30"};
+                                  "Seconds to wait for the window to appear (default 30)", "n",
+                                  "30"};
     return options;
 }
 
@@ -326,14 +374,159 @@ int listProfiles(const QStringList& arguments)
     return Ok;
 }
 
-int openBridge(StreamController& stream, const QCommandLineParser& parser, bool json)
+// ---- profiles save and autostart ----
+
+QList<QCommandLineOption> everyOption()
+{
+    QList<QCommandLineOption> all;
+    QSet<QString> seen;
+    for (const auto& list : {sessionOptions(true), demoOptions(), pairOptions()})
+        for (const auto& option : list)
+            if (!seen.contains(option.names().constFirst()))
+            {
+                seen.insert(option.names().constFirst());
+                all << option;
+            }
+    return all;
+}
+
+bool validProfileName(const QString& name)
+{
+    static const QRegularExpression pattern("^[a-z0-9][a-z0-9_-]*$");
+    return pattern.match(name).hasMatch();
+}
+
+int saveProfileCommand(const QStringList& arguments)
+{
+    const QString name = arguments.value(2).toLower();
+    if (!validProfileName(name))
+    {
+        err() << "Usage: toffee-cli profiles save <name> [options]\n"
+                 "A name has letters, digits, - and _."
+              << Qt::endl;
+        return Usage;
+    }
+    QStringList rest{arguments.value(0)};
+    rest << arguments.mid(3);
+    QCommandLineParser parser;
+    const auto options = everyOption();
+    parser.addOptions(options);
+    if (!parser.parse(rest) || !parser.positionalArguments().isEmpty())
+    {
+        err() << (parser.errorText().isEmpty() ? "Unexpected argument" : parser.errorText())
+              << Qt::endl;
+        return Usage;
+    }
+    QList<cli::Entry> entries;
+    for (const auto& option : options)
+    {
+        const QString key = option.names().constFirst();
+        if (key == "profile" || key == "config" || !parser.isSet(key))
+            continue;
+        entries.append({key, option.valueName().isEmpty() ? "true" : parser.value(key), 0});
+    }
+    if (entries.isEmpty())
+    {
+        err() << "Give the options the profile should hold, for example:\n"
+                 "  toffee-cli profiles save tv --display 1 --no-audio"
+              << Qt::endl;
+        return Usage;
+    }
+    QString error;
+    const QString path = cli::configPath(rest);
+    if (!cli::saveProfile(path, name, entries, error))
+    {
+        err() << error << Qt::endl;
+        return Failed;
+    }
+    out() << "Saved profile \"" << name << "\" in " << QDir::toNativeSeparators(path) << Qt::endl;
+    return Ok;
+}
+
+int runAutostart(const QStringList& arguments)
+{
+    const QString action = arguments.value(1);
+    QStringList rest{arguments.value(0)};
+    rest << arguments.mid(2);
+    QCommandLineParser parser;
+    parser.addOptions(profileOptions());
+    parser.addOption(
+        {"command", "What to start: stream or dsu (default stream)", "name", "stream"});
+    if (!parser.parse(rest) || !parser.positionalArguments().isEmpty() ||
+        (action != "install" && action != "remove" && action != "status"))
+    {
+        err() << "Usage: toffee-cli autostart install [--profile name] [--command stream|dsu]\n"
+                 "       toffee-cli autostart remove\n"
+                 "       toffee-cli autostart status"
+              << Qt::endl;
+        return Usage;
+    }
+    QString error;
+    if (action == "status")
+    {
+        const QString line = cli::installedAutostart();
+        if (line.isEmpty())
+            out() << "Not set up. Use: toffee-cli autostart install --profile <name>" << Qt::endl;
+        else
+            out() << "Starts at login: " << line << Qt::endl;
+        return Ok;
+    }
+    if (action == "remove")
+    {
+        if (!cli::removeAutostart(error))
+        {
+            err() << error << Qt::endl;
+            return Failed;
+        }
+        out() << "toffee-cli no longer starts at login" << Qt::endl;
+        return Ok;
+    }
+
+    const QString command = parser.value("command");
+    if (command != "stream" && command != "dsu")
+    {
+        err() << "--command must be stream or dsu" << Qt::endl;
+        return Usage;
+    }
+    const QString profile = parser.value("profile").trimmed();
+    const QString config =
+        parser.isSet("config")
+            ? QDir::toNativeSeparators(QFileInfo(parser.value("config")).absoluteFilePath())
+            : QString();
+    QStringList probe{rest.value(0)};
+    if (!profile.isEmpty())
+        probe << "--profile" << profile;
+    if (!config.isEmpty())
+        probe << "--config" << config;
+    if (!cli::expandProfile(probe, sessionOptions(command == "stream"), allOptionNames(), error))
+    {
+        err() << error << Qt::endl;
+        return Usage;
+    }
+    const QString line =
+        cli::autostartCommand(QDir::toNativeSeparators(QCoreApplication::applicationFilePath()),
+                              command, profile, config);
+    if (!cli::installAutostart(line, error))
+    {
+        err() << error << Qt::endl;
+        return Failed;
+    }
+    out() << "toffee-cli will start when you log in:\n  " << line
+          << "\nUndo it with: toffee-cli autostart remove" << Qt::endl;
+    return Ok;
+}
+
+int openBridge(StreamController& stream, const QCommandLineParser& parser, bool json,
+               bool quiet = false)
 {
     QString port = parser.value("port");
     if (port.isEmpty())
         port = findBridge();
     if (port.isEmpty())
     {
-        err() << "No bridge found. Plug it in, or give --port. See: toffee-cli ports" << Qt::endl;
+        if (!quiet)
+            err() << "No bridge found. Plug it in, or give --port. See: toffee-cli ports"
+                  << Qt::endl;
         return NoDevice;
     }
     emitEvent(json, "connecting", "Connecting to " + port, {{"port", port}});
@@ -362,6 +555,10 @@ int runSession(QGuiApplication& app, const QStringList& arguments, const QString
     parser.addHelpOption();
     parser.addOptions(sessionOptions(streaming));
     parser.process(arguments);
+    if (parser.isSet("background"))
+        FreeConsole();
+    const bool keepGoing = parser.isSet("keep-going");
+    bool sourceLost = false;
     const bool json = parser.isSet("json");
 
     StreamController stream;
@@ -399,6 +596,10 @@ int runSession(QGuiApplication& app, const QStringList& arguments, const QString
     }
 
     QString window, display;
+    const auto findSource = [&] {
+        return window.isEmpty() ? selectSource(stream, video::Scene::DisplayCapture, display)
+                                : selectSource(stream, video::Scene::WindowCapture, window);
+    };
     if (streaming)
     {
         window = parser.value("window");
@@ -412,6 +613,19 @@ int runSession(QGuiApplication& app, const QStringList& arguments, const QString
             display = "0";
         stream.setAudioEnabled(!parser.isSet("no-audio"));
         stream.setAudioGain(parser.value("audio-gain").toDouble());
+        if (parser.isSet("menu"))
+        {
+            bool enabled = true;
+            auto items = menu::defaultItems();
+            QString error;
+            if (!menu::parseItems(parser.value("menu"), enabled, items, error))
+            {
+                err() << "--menu: " << error << Qt::endl;
+                return Usage;
+            }
+            stream.setQuickMenu(enabled);
+            stream.setQuickMenuItems(std::move(items));
+        }
         const QString wantedAudio = parser.value("audio-device");
         if (!wantedAudio.isEmpty())
         {
@@ -430,19 +644,24 @@ int runSession(QGuiApplication& app, const QStringList& arguments, const QString
                     break;
                 }
             }
-            if (!found)
+            if (!found && !keepGoing)
             {
                 err() << "No playback device matches \"" << wantedAudio
                       << "\". See: toffee-cli sources" << Qt::endl;
                 return NoSource;
             }
+            if (!found)
+            {
+                stream.setAudioDeviceId(wantedAudio);
+                emitEvent(json, "waiting",
+                          "Waiting for the playback device \"" + wantedAudio + "\"");
+            }
         }
         stream.input()->setTouchAsMouse(parser.isSet("touch-mouse"));
         stream.input()->setXboxLayout(parser.isSet("xbox-layout"));
         stream.input()->setVirtualPad(parser.isSet("virtual-pad"));
-        if (!window.isEmpty())
-            stream.setSceneMode(video::Scene::WindowCapture);
-        else if (!selectSource(stream, video::Scene::DisplayCapture, display))
+        sourceLost = !findSource();
+        if (sourceLost && window.isEmpty() && !keepGoing)
         {
             err() << "No display matches \"" << display << "\". See: toffee-cli sources"
                   << Qt::endl;
@@ -450,8 +669,12 @@ int runSession(QGuiApplication& app, const QStringList& arguments, const QString
         }
     }
 
-    if (const int code = openBridge(stream, parser, json); code != Ok)
-        return code;
+    if (const int code = openBridge(stream, parser, json, keepGoing); code != Ok)
+    {
+        if (!keepGoing || code != NoDevice)
+            return code;
+        emitEvent(json, "waiting", "Waiting for the bridge");
+    }
 
     SetConsoleCtrlHandler(onInterrupt, TRUE);
     int result = Ok;
@@ -460,9 +683,10 @@ int runSession(QGuiApplication& app, const QStringList& arguments, const QString
     QObject::connect(&stream, &StreamController::audioNotice, &app, [&](const QString& message) {
         emitEvent(json, "audio", message);
     });
-    QElapsedTimer sinceStart;
+    QElapsedTimer sinceStart, sinceBridgeTry, sinceSourceTry;
     sinceStart.start();
-    QString lastStatus;
+    sinceBridgeTry.start();
+    QString lastStatus, lastCaptureError, lastError;
 
     QTimer tick;
     tick.setInterval(250);
@@ -476,16 +700,35 @@ int runSession(QGuiApplication& app, const QStringList& arguments, const QString
             sawReady = true;
             emitEvent(json, "ready", "GamePad ready");
         }
+        if (keepGoing && !stream.connected())
+        {
+            if (sawReady)
+            {
+                sawReady = started = false;
+                emitEvent(json, "waiting", "Lost the bridge; waiting for it");
+            }
+            if (!stream.reconnecting() && !stream.busy() && sinceBridgeTry.elapsed() >= RetryMs)
+            {
+                sinceBridgeTry.restart();
+                openBridge(stream, parser, json, true);
+            }
+        }
         if (!streaming)
             return;
-        if (!window.isEmpty() && !started && stream.captureTarget() < 0)
+        if (!started && sourceLost)
         {
-            if (!selectSource(stream, video::Scene::WindowCapture, window))
+            if (sinceSourceTry.isValid() && sinceSourceTry.elapsed() < RetryMs)
+                return;
+            sinceSourceTry.start();
+            if (!findSource())
             {
                 if (!waitedForWindow)
-                    emitEvent(json, "waiting", "Waiting for a window matching \"" + window + "\"");
+                    emitEvent(json, "waiting",
+                              QString("Waiting for a %1 matching \"%2\"")
+                                  .arg(window.isEmpty() ? "display" : "window",
+                                       window.isEmpty() ? display : window));
                 waitedForWindow = true;
-                if (sinceStart.elapsed() > parser.value("source-wait").toInt() * 1000)
+                if (!keepGoing && sinceStart.elapsed() > parser.value("source-wait").toInt() * 1000)
                 {
                     err() << "No window matches \"" << window << "\". See: toffee-cli sources"
                           << Qt::endl;
@@ -494,18 +737,31 @@ int runSession(QGuiApplication& app, const QStringList& arguments, const QString
                 }
                 return;
             }
+            sourceLost = waitedForWindow = false;
         }
-        if (!started && ready && stream.sourceReady() && stream.captureError().isEmpty())
+        if (!started && !sourceLost && ready && stream.sourceReady() &&
+            stream.captureError().isEmpty())
         {
             started = true;
             stream.startStream();
             emitEvent(json, "streaming", "Streaming");
         }
-        if (!stream.captureError().isEmpty())
+        if (stream.captureError().isEmpty())
+            lastCaptureError.clear();
+        else if (!keepGoing)
         {
             err() << stream.captureError() << Qt::endl;
             result = Failed;
             app.quit();
+        } else
+        {
+            if (stream.captureError() != lastCaptureError)
+                emitEvent(json, "waiting", stream.captureError());
+            lastCaptureError = stream.captureError();
+            if (stream.busy())
+                stream.stopStream();
+            started = false;
+            sourceLost = true;
         }
     });
     tick.start();
@@ -526,8 +782,9 @@ int runSession(QGuiApplication& app, const QStringList& arguments, const QString
         } else if (line != lastStatus || stream.streaming())
             out() << line << Qt::endl;
         lastStatus = line;
-        if (!stream.error().isEmpty())
+        if (!stream.error().isEmpty() && !(keepGoing && stream.error() == lastError))
             err() << stream.error() << Qt::endl;
+        lastError = stream.error();
     });
     report.start();
 
@@ -693,6 +950,8 @@ int main(int argc, char** argv)
     QGuiApplication::setApplicationVersion(app::config::APP_VERSION);
     QGuiApplication::setOrganizationName(app::config::APP_NAME);
     QStringList arguments = app.arguments();
+    if (arguments.contains("--background"))
+        FreeConsole();
     if (arguments.size() < 2 || arguments[1] == "help" || arguments[1] == "--help" ||
         arguments[1] == "-h")
     {
@@ -712,7 +971,10 @@ int main(int argc, char** argv)
     if (command == "sources")
         return listSources(json);
     if (command == "profiles")
-        return listProfiles(arguments);
+        return arguments.value(1) == "save" ? saveProfileCommand(arguments)
+                                            : listProfiles(arguments);
+    if (command == "autostart")
+        return runAutostart(arguments);
     if (command == "stream" || command == "input")
         return applyProfile(arguments, sessionOptions(command == "stream"))
                    ? runSession(app, arguments, command)

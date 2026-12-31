@@ -28,7 +28,7 @@ class CaptureSource : public QObject {
 
   private:
     void publish(QImage image);
-    void startNative(const QString& device, NativeCapture::Crop crop = {});
+    void startNative(NativeCapture::Source source);
     void startNativeCapture(QScreen* screen);
     bool startWindowCapture(quintptr window);
     QList<QPointer<QScreen>> screens_;

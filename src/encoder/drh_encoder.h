@@ -5,11 +5,13 @@
 extern "C" {
 #include "x264.h"
 }
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 class ToffeeEncoder {
@@ -21,6 +23,7 @@ class ToffeeEncoder {
     };
     x264_t* encoder;
     int64_t number = 0;
+    int defaultQp, idrQp;
     static void collect(x264_t*, x264_nal_t* nal, void* opaque)
     {
         if (nal->i_type == NAL_SEI)
@@ -40,14 +43,18 @@ class ToffeeEncoder {
 
   public:
     static constexpr const char* DefaultPreset = "veryfast";
-    // USB carries some 700 KB a second and no sound while a picture is on its way. A larger picture
-    // takes longer than the sound lasts that the bridge has in store.
+    // USB carries some 700 KB a second and no sound while a picture is on its way.
     static constexpr size_t MaxSuddenBytes = 32 * 1024;
+    static constexpr size_t MaxIdrBytes = 24 * 1024;
     struct Metrics {
         int64_t x264_us = 0;
     };
-    explicit ToffeeEncoder(const char* preset = DefaultPreset, float ip_factor = 1.0f,
-                           int p_qp = 32)
+    struct Picture {
+        std::vector<uint8_t> record;
+        int qp;
+    };
+    explicit ToffeeEncoder(const char* preset = DefaultPreset, int p_qp = 32)
+        : defaultQp(p_qp), idrQp(std::max(36, p_qp + 4))
     {
         x264_param_t p;
         if (x264_param_default_preset(&p, preset, "zerolatency") < 0)
@@ -68,7 +75,7 @@ class ToffeeEncoder {
         p.analyse.b_transform_8x8 = p.analyse.i_chroma_qp_offset = 0;
         p.rc.i_rc_method = X264_RC_CQP;
         p.rc.i_qp_constant = p.rc.i_qp_min = p.rc.i_qp_max = p_qp;
-        p.rc.f_ip_factor = ip_factor;
+        p.rc.f_ip_factor = 1.0f;
         p.rc.f_pb_factor = std::exp2((toffee::video::MAX_PICTURE_QP - p_qp) / 6.0f);
         p.b_repeat_headers = p.b_aud = 0;
         p.b_drh_mode = 1;
@@ -85,8 +92,41 @@ class ToffeeEncoder {
     ~ToffeeEncoder() { x264_encoder_close(encoder); }
     ToffeeEncoder(const ToffeeEncoder&) = delete;
     ToffeeEncoder& operator=(const ToffeeEncoder&) = delete;
-    std::vector<uint8_t> encode(std::vector<uint8_t>& pixels, bool idr, int qp = 0,
-                                Metrics* metrics = nullptr)
+    // `qp` is for P pictures. One larger than MaxSuddenBytes becomes an IDR.
+    Picture encode(std::vector<uint8_t>& pixels, bool idr, int qp = 0, Metrics* metrics = nullptr)
+    {
+        if (metrics)
+            *metrics = {};
+        if (idr || qp <= 0)
+            qp = idr ? idrQp : defaultQp;
+        auto record = encodeOnce(pixels, idr, qp, metrics);
+        if (!idr && record.size() > MaxSuddenBytes)
+        {
+            idr = true;
+            qp = std::max(idrQp, coarser(qp, record.size(), SuddenQpPerHalving));
+            record = encodeOnce(pixels, idr, qp, metrics);
+        }
+        while (idr && record.size() > MaxIdrBytes && qp < toffee::video::MAX_PICTURE_QP)
+        {
+            qp = coarser(qp, record.size(), IdrQpPerHalving);
+            record = encodeOnce(pixels, idr, qp, metrics);
+        }
+        if (record.size() > MAX_USB_PAYLOAD)
+            throw std::runtime_error("Encoded picture exceeds USB frame capacity (64 KiB): " +
+                                     std::to_string(record.size()) + " bytes");
+        return {std::move(record), qp};
+    }
+
+  private:
+    static constexpr double SuddenQpPerHalving = 12, IdrQpPerHalving = 8;
+    static int coarser(int qp, size_t bytes, double qpPerHalving)
+    {
+        const double halvings = std::log2(double(bytes) / MaxIdrBytes);
+        return std::min(toffee::video::MAX_PICTURE_QP,
+                        qp + int(std::ceil(halvings * qpPerHalving)));
+    }
+    std::vector<uint8_t> encodeOnce(std::vector<uint8_t>& pixels, bool idr, int qp,
+                                    Metrics* metrics)
     {
         if (pixels.size() != toffee::video::I420_BYTES)
             throw std::runtime_error("Expected one complete 864x480 I420 picture");
@@ -102,8 +142,7 @@ class ToffeeEncoder {
         input.img.plane[1] = pixels.data() + toffee::video::U_OFFSET;
         input.img.plane[2] = pixels.data() + toffee::video::V_OFFSET;
         input.i_type = idr ? X264_TYPE_IDR : X264_TYPE_P;
-        if (qp > 0 && !idr)
-            input.i_qpplus1 = qp + 1;
+        input.i_qpplus1 = qp + 1;
         input.i_pts = number++;
         x264_nal_t* nals;
         int count;
@@ -111,9 +150,9 @@ class ToffeeEncoder {
             metrics ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
         const int result = x264_encoder_encode(encoder, &nals, &count, &input, &output);
         if (metrics)
-            metrics->x264_us = std::chrono::duration_cast<std::chrono::microseconds>(
-                                   std::chrono::steady_clock::now() - started)
-                                   .count();
+            metrics->x264_us += std::chrono::duration_cast<std::chrono::microseconds>(
+                                    std::chrono::steady_clock::now() - started)
+                                    .count();
         if (result < 0 || frame.count != DRH_CHUNK_COUNT || frame.idr != idr)
             throw std::runtime_error("DRH encoder did not produce five matching chunks");
         std::vector<uint8_t> record;
@@ -121,30 +160,16 @@ class ToffeeEncoder {
             for (unsigned s = 0; s < 32; s += 8)
                 record.push_back(uint8_t(value >> s));
         };
-        size_t total = DRH_RECORD_OVERHEAD;
-        bool oversized = false;
-        for (unsigned c = 0; c < DRH_CHUNK_COUNT; ++c)
-        {
-            total += frame.size[c];
-            oversized |= frame.size[c] > MAX_CHUNK_SIZE;
-        }
-        // A sudden full-screen change at a low QP can outgrow a record, or hold up the sound
-        if (!idr && (oversized || total > MaxSuddenBytes))
-            return encode(pixels, true, 0, metrics);
         record.push_back(frame.idr);
         u32(DRH_CHUNK_COUNT);
         // Callback views remain mutable during CABAC carry.  copy after Encode.
         for (unsigned c = 0; c < DRH_CHUNK_COUNT; ++c)
         {
-            if (!frame.size[c] || frame.size[c] > MAX_CHUNK_SIZE)
-                throw std::runtime_error(
-                    "Encoded chunk exceeds bounded USB frame capacity (64 KiB)");
+            if (!frame.size[c])
+                throw std::runtime_error("DRH encoder produced an empty chunk");
             u32(frame.size[c]);
             record.insert(record.end(), frame.data[c], frame.data[c] + frame.size[c]);
         }
-        if (record.size() > MAX_USB_PAYLOAD)
-            throw std::runtime_error("Encoded picture exceeds USB frame capacity (64 KiB): " +
-                                     std::to_string(record.size()) + " bytes");
         return record;
     }
 };

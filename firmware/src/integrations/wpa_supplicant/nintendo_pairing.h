@@ -13,6 +13,8 @@ esp_err_t pairing_start(const uint8_t ap_mac[6], const char* operational_ssid, c
                         const char* pin);
 void pairing_rx(const uint8_t* frame, size_t length);
 bool pairing_complete(void);
+// Call when pairing is complete and nothing calls pairing_rx() any more.
+void pairing_stop(void);
 
 #ifdef __cplusplus
 }

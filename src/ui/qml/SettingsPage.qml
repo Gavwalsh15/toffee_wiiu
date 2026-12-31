@@ -37,6 +37,15 @@ ScrollView {
                 }
             }
             FormRow {
+                title: "Quick menu"
+                description: "Hold HOME on the GamePad while streaming for brightness, volume, rumble and mute. Turn off if a game needs HOME held down."
+                Switch {
+                    Accessible.name: "Open the quick menu by holding HOME"
+                    checked: page.preferences.quickMenu
+                    onToggled: page.preferences.quickMenu = checked
+                }
+            }
+            FormRow {
                 visible: page.stream.antenna > 0
                 title: "Bridge antenna"
                 description: "Choose External only with an antenna on the board's IPEX connector. The bridge restarts to switch, which ends a stream, and keeps this setting."

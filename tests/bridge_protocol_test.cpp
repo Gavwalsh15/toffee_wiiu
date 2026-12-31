@@ -239,6 +239,18 @@ void audioCoding()
     ulaw_encode_block(pcm, coded);
     ulaw_decode_block(coded, decoded);
     CHECK(std::equal(pcm, pcm + sizeof(pcm), decoded));
+
+    // Neither silence nor the loudest samples are runs of ones on USB.
+    for (const int sample : {0, 1, -1, 32767, -32768})
+    {
+        for (std::size_t i = 0; i < ULAW_BLOCK_BYTES; ++i)
+        {
+            pcm[2 * i] = std::uint8_t(sample);
+            pcm[2 * i + 1] = std::uint8_t(sample >> 8);
+        }
+        ulaw_encode_block(pcm, coded);
+        CHECK((coded[0] & coded[0] >> 1 & coded[0] >> 2) == 0);
+    }
 }
 } // namespace
 

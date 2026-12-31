@@ -1,6 +1,7 @@
 // Compiled inside the wpa_supplicant component to use its private types/options.
 #include "utils/includes.h"
 #include "utils/common.h"
+#include "utils/eloop.h"
 #include "utils/wpabuf.h"
 #include "wps/wps.h"
 #include "wps/wps_i.h"
@@ -24,7 +25,7 @@ static uint8_t own_mac[6], peer[6];
 static char device_name[33];
 static QueueHandle_t queue;
 static uint8_t identifier, last_response_id;
-static bool have_response, active;
+static bool have_response, active, delivered;
 static atomic_bool complete;
 static uint8_t tx_cache[MAX_EAPOL + 14];
 static size_t tx_length;
@@ -295,7 +296,7 @@ static void process_packet(const eapol_packet_t *packet)
     if (result == WPS_DONE) {
         ESP_LOGI(PAIR_TAG, "WPS DONE: credentials delivered switching to operational AP");
         send_eap(4, NULL, 0); // WPS terminates EAP with Failure after WSC_Done
-        atomic_store(&complete, true);
+        delivered = true;
         clear_session();
         return;
     }
@@ -317,12 +318,20 @@ static void process_packet(const eapol_packet_t *packet)
     wpabuf_free(reply);
 }
 
+// Runs on the Wi-Fi task.
+static int free_registrar(void *eloop_ctx, void *user_ctx)
+{
+    wps_registrar_deinit(context.registrar);
+    context.registrar = NULL;
+    return 0;
+}
+
 static void pairing_task(void *arg)
 {
     eapol_packet_t *packet = malloc(sizeof(*packet));
     assert(packet);
     TickType_t refreshed = xTaskGetTickCount();
-    while (true) {
+    while (!delivered) {
         if (xQueueReceive(queue, packet, pdMS_TO_TICKS(100)))
             process_packet(packet);
         TickType_t now = xTaskGetTickCount();
@@ -332,12 +341,16 @@ static void pairing_task(void *arg)
         } else if (active && now - last_tx > pdMS_TO_TICKS(2000)) {
             transmit_cached();
         }
-        if (!active && !pairing_complete() && now - refreshed > pdMS_TO_TICKS(90000)) {
+        if (!active && !delivered && now - refreshed > pdMS_TO_TICKS(90000)) {
             wps_registrar_flush(context.registrar);
             wps_registrar_add_pin(context.registrar, NULL, NULL, pin, 8, 0);
             refreshed = now;
         }
     }
+    free(packet);
+    eloop_register_timeout_blocking(free_registrar, NULL, NULL);
+    atomic_store(&complete, true);
+    vTaskDelete(NULL);
 }
 
 void pairing_rx(const uint8_t *frame, size_t length)
@@ -426,4 +439,10 @@ esp_err_t pairing_start(const uint8_t ap_mac[6], const char *ssid, const char *p
     if (xTaskCreate(pairing_task, "wps", 8192, NULL, 4, NULL) != pdPASS)
         return ESP_ERR_NO_MEM;
     return ESP_OK;
+}
+
+void pairing_stop(void)
+{
+    vQueueDelete(queue);
+    queue = NULL;
 }

@@ -123,6 +123,7 @@ void connect_gamepad(const uint8_t mac[6])
         if (pairing_complete())
         {
             uint8_t operational_channel = operational_ap_start(&network, true);
+            vQueueDelete(rx_queue);
             paired_profile_save(operational_channel);
             ESP_LOGI(TAG, "OPERATIONAL AP ssid=%s bssid=" MACSTR " channel=%u hidden=1 WPA2/CCMP",
                      network.operational_ssid, MAC2STR(mac), operational_channel);

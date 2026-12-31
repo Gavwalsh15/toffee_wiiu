@@ -4,6 +4,9 @@
 #include <QProcessEnvironment>
 
 namespace stream {
+namespace {
+constexpr qint64 HeaderBytes = 5; // the record's size as u32, its QP as u8
+}
 EncoderSession::EncoderSession(QObject* parent) : QObject(parent)
 {
     timeout_.setSingleShot(true);
@@ -120,18 +123,19 @@ void EncoderSession::output(QProcess* process)
         return;
     }
     output_ += bytes;
-    if (output_.size() < 4)
+    if (output_.size() < HeaderBytes)
         return;
     const auto size = u32(output_.constData());
     if (size < DRH_RECORD_OVERHEAD || size > toffee::video::MAX_RECORD_BYTES ||
-        output_.size() > qint64(size) + 4)
+        output_.size() > qint64(size) + HeaderBytes)
     {
         reject("Invalid encoder output size");
         return;
     }
-    if (output_.size() < qint64(size) + 4)
+    if (output_.size() < qint64(size) + HeaderBytes)
         return;
-    auto record = output_.mid(4);
+    const int qp = quint8(output_[HeaderBytes - 1]);
+    auto record = output_.mid(HeaderBytes);
     output_.clear();
     if (!idr_ && validRecord(record, true))
         idr_ = true;
@@ -142,7 +146,7 @@ void EncoderSession::output(QProcess* process)
     }
     busy_ = false;
     timeout_.stop();
-    emit recordReady(record, idr_, epoch_);
+    emit recordReady(record, idr_, qp, epoch_);
 }
 void EncoderSession::reject(const QString& message)
 {

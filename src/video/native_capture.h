@@ -1,8 +1,6 @@
 #pragma once
 #include <QImage>
 #include <QString>
-#include <QRect>
-#include <QSize>
 #include <functional>
 #include <memory>
 
@@ -11,10 +9,13 @@ class NativeCapture {
   public:
     NativeCapture();
     ~NativeCapture();
-    using Crop = std::function<bool(QRect&)>;
-    // device is the display's Windows name, such as \\.\DISPLAY2 (QScreen::name() returns it).
-    void start(const QString& device, std::function<void(QImage)> frame,
-               std::function<void(QString)> error, Crop crop = {});
+    struct Source {
+        // The display's Windows name, such as \\.\DISPLAY2 (QScreen::name() returns it).
+        QString display;
+        quintptr window = 0; // an HWND, which comes before `display`
+    };
+    void start(Source source, std::function<void(QImage)> frame,
+               std::function<void(QString)> error);
     void stop();
 
   private:

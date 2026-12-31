@@ -47,15 +47,17 @@ separate type that the controller owns:
 | `BridgeLink` | The serial port, what the bridge has reported (`Feedback`, with its `RecoveryPolicy`), and how long it has been quiet. It knows nothing about streaming. |
 | `CaptureModel`, `FramePreparer` | The scene, the chosen display or window, the preview picture and the freeze state, and the worker that turns a capture into a raw frame |
 | `EncoderSession` | The helper process |
+| `QuickMenu` | What the GamePad's buttons mean for the menu that holding HOME opens (in `src/inputs`); `src/video/overlay.cpp` draws it |
 | `RumbleDriver` | Game rumble strength into GamePad pulses (in `stream_controller.h`) |
 | `SessionLifecycle`, `FramePipeline`, `DeliveryTracker`, `PictureSizeControl` | The small state classes the tick consults, together in `stream_state.h` |
 
-The controller's own code is split by job across three files:
+The controller's own code is split by job across four files:
 
 | File | What it holds |
 | --- | --- |
 | `stream_controller.cpp` | Construction, wiring between the parts, the status line |
 | `stream_session.cpp` | Connect, start and stop, audio and rumble, the reconnect retries, finding the encoder |
+| `stream_menu.cpp` | What the quick menu shows and changes |
 | `stream_delivery.cpp` | The 2 ms tick that prepares, encodes and sends each picture, and handles the bridge's reports |
 
 New behaviour that has its own state belongs in its own type like these rather than in
@@ -89,14 +91,16 @@ ready, then start the encoder and send a begin record.
 
 1. **Capture.** A display is captured with Windows desktop duplication. The
    display is chosen by its Windows device name, so identical monitors work. A
-   window is captured by cropping its display to the window's rectangle, which
-   means the window must be visible. Either way the picture is scaled on the GPU
-   to the GamePad's 864x480 profile.
+   window is captured with Windows Graphics Capture, which reads the window's own
+   picture, so other windows may cover it. Either way the picture is scaled on the
+   GPU to the GamePad's 864x480 profile.
 2. **Encode.** The helper (x264, constant quantizer) produces one picture per
    frame. Later pictures depend on earlier ones, so pictures stay ordered. The PC
    may replace raw frames when it falls behind. An IDR picture restarts the
    sequence after a loss. It also replaces a picture of more than 32 KB, as after
    a cut: sound waits while a picture is on USB, and the bridge has little in store.
+   An IDR picture of more than 24 KB is encoded again, coarser. `PictureSizeControl`
+   then sharpens the pictures behind it by as much as USB has room for.
 3. **Deliver.** Pictures and audio chunks are sent to the ESP32-C5 as framed
    records over USB: a `TVU1` magic, record type, sequence, length and CRC32.
    Types are begin, video picture, end, mu-law audio, vibrate, pair reset and GamePad brightness.
@@ -118,7 +122,8 @@ directions use the same framing (`common/record.h`): a magic, the record type, a
 length and a CRC-32 of the payload.
 
 - **PC to bridge** (`TVU1`): begin, video picture, end, mu-law audio, vibrate and pair reset
-  (`common/wire_limits.h`). The firmware parses them in `firmware/src/transport/record_parser.h`
+  (`common/wire_limits.h`). Audio has every other bit flipped, as in A-law: USB takes three times
+  as long for silence without, which is one long run of ones. The firmware parses them in `firmware/src/transport/record_parser.h`
   and the PC builds them in `src/stream/protocol.cpp`.
 - **Bridge to PC** (`TVB1`, `common/bridge_record.h`): hello, state, picture done, stream ready,
   IDR request and sent, error, and the GamePad's input reports. The firmware sends them through
@@ -135,11 +140,9 @@ Change a record's meaning, and bump `BRIDGE_PROTOCOL_VERSION`.
 
 ## Tests
 
-`.build.ps1 -Test` (or `cmake --build build/pc --target check`) runs the tests in `tests/`, with no
-hardware. `bridge_protocol_test.cpp` covers the USB framing in both directions, the firmware's parser
-and the firmware's picture ring, with no Qt. `dsu_test.cpp` covers what a DSU client gets from an
-input report, and its rumble. Streaming behaviour is checked on a bridge and GamePad.
-hardware. `bridge_protocol_test.cpp` covers the USB framing in both directions, the firmware's parser,
+`./build.ps1 -Test` (or `cmake --build build/pc --target check`) runs the tests in `tests/`, with no
+hardware. `dsu_test.cpp` covers what a DSU client gets from an input report, and its rumble.
+`window_capture_test.cpp` needs a screen that is on, and is skipped without one. `bridge_protocol_test.cpp` covers the USB framing in both directions, the firmware's parser,
 the firmware's picture ring and the audio coding, with no Qt. `write_queue_test.cpp` covers the order
 in which audio and pictures leave the PC. Streaming behaviour is checked on a bridge and GamePad.
 

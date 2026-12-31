@@ -238,6 +238,8 @@ uint8_t operational_ap_start(const pairing_network_t* network, bool wps_active)
     if (wps_active)
     {
         active_code = -1;
+        ESP_ERROR_CHECK(esp_wifi_set_promiscuous(false));
+        pairing_stop();
         ESP_ERROR_CHECK(esp_wifi_ap_wps_disable());
         ESP_ERROR_CHECK(
             esp_wifi_set_vendor_ie(false, WIFI_VND_IE_TYPE_BEACON, WIFI_VND_IE_ID_0, NULL));
