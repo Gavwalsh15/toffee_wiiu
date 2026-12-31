@@ -3,15 +3,35 @@
 #include <mutex>
 #include <optional>
 #include "check.h"
+#include "common/com_ptr.h"
 #include "common/video_profile.h"
 #include "video/native_capture.h"
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <dxgi.h>
 
 namespace {
 constexpr int Skipped = 77;
 constexpr DWORD TimeoutMs = 2000;
+constexpr UINT MicrosoftVendor = 0x1414; // its adapters are software renderers
 constexpr COLORREF Red = RGB(200, 30, 30), Green = RGB(30, 200, 30), Blue = RGB(30, 30, 200);
+
+bool hasGpu()
+{
+    Com<IDXGIFactory1> factory;
+    if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1),
+                                  reinterpret_cast<void**>(factory.put()))))
+        return false;
+    for (UINT i = 0;; ++i)
+    {
+        Com<IDXGIAdapter1> adapter;
+        if (FAILED(factory->EnumAdapters1(i, adapter.put())))
+            return false;
+        DXGI_ADAPTER_DESC1 about{};
+        if (SUCCEEDED(adapter->GetDesc1(&about)) && about.VendorId != MicrosoftVendor)
+            return true;
+    }
+}
 
 void pump(DWORD ms)
 {
@@ -225,6 +245,11 @@ void closedWindowIsReported(ColourWindow& window, const Capture& capture)
 
 int main()
 {
+    if (!hasGpu())
+    {
+        std::puts("Skipped: no GPU");
+        return Skipped;
+    }
     ColourWindow window(40, 40, 432, 240, Red);
     const Capture capture(window.handle());
     if (!eventually([&] { return capture.shows(Red); }))

@@ -214,7 +214,7 @@ target_link_libraries(window_capture_test PRIVATE toffee_core)
 set_target_properties(window_capture_test PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME build_window_capture_test COMMAND "${CMAKE_COMMAND}" --build "${CMAKE_BINARY_DIR}" --target window_capture_test)
 add_test(NAME window_capture COMMAND window_capture_test)
-# 77: no screen is on to show the windows.
+# 77: no GPU, or no screen is on to show the windows.
 set_tests_properties(window_capture PROPERTIES DEPENDS build_window_capture_test SKIP_RETURN_CODE 77)
 add_dependencies(check window_capture_test)
 # The rumble strength of a game as pulses of the GamePad's motor, and switched off.
